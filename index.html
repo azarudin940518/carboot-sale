@@ -581,8 +581,8 @@ var GAZETTEER = [
 var ALL_PLACES = CATALOG.concat(GAZETTEER);
 
 var PROVIDERS = [
-  { id: "tomtom", label: "TomTom — pilihan utama", desc: "Provider utama yang dicuba dahulu bila key dimasukkan: carian tempat dan laluan dengan trafik langsung. Kiraan lampu isyarat tetap dari data OpenStreetMap." },
-  { id: "osm", label: "Percuma / OpenStreetMap", desc: "Fallback percuma yang sentiasa aktif bila tiada key — carian, laluan, lampu isyarat dan arah simpang semua berfungsi." },
+  { id: "tomtom", label: "TomTom — pilihan utama", desc: "Provider utama yang dicuba dahulu bila key dimasukkan: carian tempat dan laluan dengan trafik langsung. Tanda lampu isyarat atas peta tetap dari data OpenStreetMap." },
+  { id: "osm", label: "Percuma / OpenStreetMap", desc: "Fallback percuma yang sentiasa aktif bila tiada key — carian, laluan, tanda lampu isyarat dan arah simpang semua berfungsi." },
   { id: "petal", label: "Petal Maps", desc: "Pilihan kemudian hari. Laluan kekal dikira dengan enjin percuma sehingga Petal menyediakan API laluan berasaskan key." },
   { id: "google", label: "Google Maps", desc: "Guna key anda sendiri untuk kiraan laluan Google Directions. Lampu isyarat tetap dikira dari data OpenStreetMap." },
   { id: "here", label: "HERE", desc: "Guna key anda sendiri untuk kiraan laluan HERE Routing. Lampu isyarat tetap dikira dari data OpenStreetMap." }
@@ -675,7 +675,7 @@ function esc(s) {
 function tlGlyph(lg) {
   return '<span class="tl' + (lg ? " lg" : "") + '" aria-hidden="true"><i class="r"></i><i class="y"></i><i class="g"></i></span>';
 }
-function lightsText(n) { return n === null || n === undefined ? "—" : String(n); }
+function lightsText(n) { return n === null || n === undefined ? "" : String(n); }
 function lightsCell(r) {
   if (r && r.lightsPending) return '<span class="lights-pending" aria-label="Sedang mengira lampu isyarat">…</span>';
   return lightsText(r ? r.totalTrafficLights : null);
@@ -1416,24 +1416,30 @@ function planRouteHere(pts, key, avoidTolls) {
 }
 
 /* ================= Traffic lights (Overpass / OSM) =================
-   Speed fix: the previous version split the route into ~2.5 km chunks and
-   raced four Overpass mirrors per chunk plus a retry wave — a short city
-   route fired up to 16 requests with 20 s timeouts, so the count took
-   ~28-30 s to appear. Now the WHOLE route sends exactly ONE bounding-box
-   query (`out skel` — id + coordinates only, half the payload), to one
-   endpoint at a time: normally a single request to the primary endpoint,
-   with one fallback endpoint tried only if the first fails or times out.
-   Server and client timeouts are both 10 s, there is no retry wave, and
-   the result is cached for 7 days keyed by the route geometry — a
-   repeated route shows its count instantly with no network call at all.
-   Nodes are still counted client-side by their real distance (<= 35 m)
-   to the route line, deduplicated by node id, and attributed to the
+   Requirement (Azar): the COUNT is optional — what matters is a visible
+   traffic-light MARKER on the map at every signal along the route. So
+   this fetch runs fully in the background (the route itself is shown
+   immediately and never waits for it) and returns the matched node
+   POSITIONS, which are drawn on the map as soon as they arrive; the
+   count is filled in alongside when it exists, and the UI shows the
+   icon alone — no dash, no failure message — when it does not.
+   The query is the one that worked before: ONE bounding-box query for
+   the whole route (`out skel` — id + coordinates only), RACED across
+   several Overpass mirrors with ONE retry wave, and a longer 25 s
+   timeout — affordable now that nothing blocks on it. Results (count
+   + points) are cached for 7 days keyed by the route geometry, so a
+   repeated route shows its markers instantly with no network call.
+   Nodes are matched client-side by their real distance (<= 35 m) to
+   the route line, deduplicated by node id, and attributed to the
    first leg they touch so per-leg counts stay exact. */
 var OVERPASS_ENDPOINTS = [
   "https://overpass-api.de/api/interpreter",
-  "https://maps.mail.ru/osm/tools/overpass/api/interpreter"
+  "https://overpass.osm.ch/api/interpreter",
+  "https://overpass.kumi.systems/api/interpreter",
+  "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+  "https://overpass.nchc.org.tw/api/interpreter"
 ];
-var TL_TIMEOUT_MS = 10000;
+var TL_TIMEOUT_MS = 25000;
 var TL_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000; /* 7 hari */
 var TL_CACHE_PREFIX = "mtm-tl-v1-";
 var tlMemCache = {};
@@ -1459,7 +1465,7 @@ function tlCacheRead(key) {
       if (raw) hit = JSON.parse(raw);
     } catch (e) { hit = null; }
   }
-  if (!hit || typeof hit.t !== "number" || typeof hit.total !== "number" || !Array.isArray(hit.perLeg)) return null;
+  if (!hit || typeof hit.t !== "number" || typeof hit.total !== "number" || !Array.isArray(hit.perLeg) || !Array.isArray(hit.points)) return null;
   if (Date.now() - hit.t >= TL_CACHE_TTL_MS) return null;
   tlMemCache[key] = hit;
   return hit;
@@ -1484,11 +1490,12 @@ function tlCacheWrite(key, payload) {
   } catch (e) { /* stor tak tersedia (mod privasi dsb.) — cache ingatan sesi tetap jalan */ }
 }
 /* ONE Overpass query for the whole route: a single padded bbox covering
-   every leg, server timeout 10 s, client timeout 10 s. Sent to the
-   primary endpoint only; the fallback endpoint receives the same single
-   query only when the primary fails or times out (Overpass can return
-   HTTP 200 with an error body — that counts as failure). No chunking,
-   no parallel race, no retry wave. */
+   every leg, server timeout 25 s, client timeout 25 s. The same query is
+   RACED across every mirror at once — the first valid answer wins
+   (Overpass can return HTTP 200 with an error body — that counts as
+   failure) — and if every mirror fails, the whole race runs once more
+   after a short pause. This all happens in the background; the route
+   never waits for it. */
 function fetchTrafficSignalNodes(legs) {
   var minLat = Infinity, maxLat = -Infinity, minLng = Infinity, maxLng = -Infinity, any = false;
   legs.forEach(function (leg) {
@@ -1502,19 +1509,25 @@ function fetchTrafficSignalNodes(legs) {
   var pad = 0.001;
   var bbox = (minLat - pad).toFixed(6) + "," + (minLng - pad).toFixed(6) + "," +
     (maxLat + pad).toFixed(6) + "," + (maxLng + pad).toFixed(6);
-  var query = '[out:json][timeout:10];node["highway"="traffic_signals"](' + bbox + ");out skel;";
-  function attempt(i) {
-    if (i >= OVERPASS_ENDPOINTS.length) return Promise.reject(new Error("Overpass gagal"));
-    return fetchJson(OVERPASS_ENDPOINTS[i], {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ data: query }).toString()
-    }, TL_TIMEOUT_MS).then(function (data) {
-      if (!data || data.error || !Array.isArray(data.elements)) throw new Error("Overpass tiada data");
-      return data.elements;
-    }).catch(function () { return attempt(i + 1); });
+  var query = '[out:json][timeout:25];node["highway"="traffic_signals"](' + bbox + ");out skel;";
+  var body = new URLSearchParams({ data: query }).toString();
+  function wave() {
+    return raceFirst(OVERPASS_ENDPOINTS.map(function (url) {
+      return function () {
+        return fetchJson(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          body: body
+        }, TL_TIMEOUT_MS).then(function (data) {
+          if (!data || data.error || !Array.isArray(data.elements)) throw new Error("Overpass tiada data");
+          return data.elements;
+        });
+      };
+    }));
   }
-  return attempt(0);
+  return wave().catch(function () {
+    return new Promise(function (resolve) { setTimeout(resolve, 1500); }).then(wave);
+  });
 }
 function countLightsNearLine(p, line) {
   var best = Infinity, i;
@@ -1525,27 +1538,29 @@ function countLightsNearLine(p, line) {
   }
   return best <= 35;
 }
-/* Returns { total, perLeg } or null when the single query fails/times out.
+/* Returns { total, perLeg, points } — points are the [lng, lat] positions
+   of every matched signal, drawn as markers on the map — or null when
+   every mirror fails/times out (the UI then shows the icon alone).
    Cache hit (<= 7 hari) returns immediately with zero network calls. */
 function countTrafficLightsForLegs(legs) {
   var key = tlCacheKey(legs);
   var cached = tlCacheRead(key);
-  if (cached) return Promise.resolve({ total: cached.total, perLeg: cached.perLeg.slice() });
+  if (cached) return Promise.resolve({ total: cached.total, perLeg: cached.perLeg.slice(), points: cached.points.slice() });
   var lines = legs.map(function (leg) {
     return (leg.geometry || []).map(function (c) { return { lat: c[1], lng: c[0] }; });
   });
   return fetchTrafficSignalNodes(legs).then(function (els) {
-    var seen = {}, perLeg = lines.map(function () { return 0; }), total = 0;
+    var seen = {}, perLeg = lines.map(function () { return 0; }), total = 0, points = [];
     els.forEach(function (e) {
       if (e.type !== "node" || seen[e.id] || e.lat === undefined || e.lon === undefined) return;
       seen[e.id] = 1;
       var p = { lat: e.lat, lng: e.lon }, li;
       for (li = 0; li < lines.length; li++) {
-        if (lines[li].length >= 2 && countLightsNearLine(p, lines[li])) { perLeg[li]++; total++; break; }
+        if (lines[li].length >= 2 && countLightsNearLine(p, lines[li])) { perLeg[li]++; total++; points.push([e.lon, e.lat]); break; }
       }
     });
-    tlCacheWrite(key, { t: Date.now(), total: total, perLeg: perLeg });
-    return { total: total, perLeg: perLeg };
+    tlCacheWrite(key, { t: Date.now(), total: total, perLeg: perLeg, points: points });
+    return { total: total, perLeg: perLeg, points: points };
   }).catch(function () { return null; });
 }
 function countTrafficLights(coords) {
@@ -1627,7 +1642,7 @@ function planRoute(opts) {
     var result = {
       engine: engine, engineNote: engineNote,
       totalDistanceKm: totalKm, totalDurationMin: totalMin,
-      totalTrafficLights: null, lightsPending: true,
+      totalTrafficLights: null, lightsPending: true, signalPoints: [],
       tollPlazas: detectTollPlazas(legs),
       avoidTolls: avoid, legs: legs
     };
@@ -1645,18 +1660,24 @@ function planRoute(opts) {
       state.nav.lastMapPos = null;
       renderAll();
     }
-    /* Satu query Overpass sahaja untuk seluruh laluan (atau terus dari
-       cache 7 hari) — kiraan per-leg & jumlah diisi sekali gus. */
+    /* Lampu isyarat dimuatkan di background (atau terus dari cache
+       7 hari): kedudukan setiap lampu jadi penanda atas peta sebaik
+       data sampai, kiraan diisi sekali gus bila ada. Kalau data tak
+       sampai, penanda & nombor kekal kosong — ikon sahaja, tiada
+       mesej gagal. renderAll (bukan renderSheet) supaya peta pun
+       dilukis semula dengan penanda baharu. */
     countTrafficLightsForLegs(legs).then(function (res) {
       if (res) {
         legs.forEach(function (leg, i) { leg.trafficLights = res.perLeg[i]; });
         result.totalTrafficLights = res.total;
+        result.signalPoints = res.points || [];
       } else {
         legs.forEach(function (leg) { leg.trafficLights = null; });
         result.totalTrafficLights = null;
+        result.signalPoints = [];
       }
       result.lightsPending = false;
-      renderSheet();
+      renderAll();
     });
   }).catch(function () {
     stopRouteProgress();
@@ -1714,6 +1735,40 @@ function routeOverlay() {
     ]
   }];
 }
+/* Traffic-light markers on the map: one mini signal pin (dark pill with
+   red/yellow/green dots) at every signal position matched along the
+   displayed route. Pure GeoJSON circle layers — GPU-rendered, so even a
+   long route with hundreds of signals stays smooth, and the pins never
+   interfere with stop selection. Dots use viewport-anchored translate so
+   the pill stays upright when the map rotates during live navigation. */
+function signalOverlay() {
+  var r = currentRoute();
+  var pts = r && r.signalPoints ? r.signalPoints : [];
+  if (!pts.length) return null;
+  return {
+    id: "tl",
+    data: {
+      type: "FeatureCollection",
+      features: pts.map(function (c) {
+        return { type: "Feature", properties: {}, geometry: { type: "Point", coordinates: c } };
+      })
+    },
+    layers: [
+      { id: "tl-bg", type: "circle", source: "tl", paint: { "circle-radius": 9, "circle-color": "#14202f", "circle-opacity": 0.95, "circle-stroke-color": "#ffffff", "circle-stroke-width": 1.5 } },
+      { id: "tl-r", type: "circle", source: "tl", paint: { "circle-radius": 2.1, "circle-color": "#ff5147", "circle-translate": [0, -4.6], "circle-translate-anchor": "viewport" } },
+      { id: "tl-y", type: "circle", source: "tl", paint: { "circle-radius": 2.1, "circle-color": "#ffb020", "circle-translate-anchor": "viewport" } },
+      { id: "tl-g", type: "circle", source: "tl", paint: { "circle-radius": 2.1, "circle-color": "#2fd67c", "circle-translate": [0, 4.6], "circle-translate-anchor": "viewport" } }
+    ]
+  };
+}
+function mapOverlays() {
+  var out = [];
+  var route = routeOverlay();
+  if (route) out = out.concat(route);
+  var sig = signalOverlay();
+  if (sig) out.push(sig);
+  return out.length ? out : undefined;
+}
 function showFallback() {
   state.mapFailed = true;
   document.getElementById("map").style.display = "none";
@@ -1746,7 +1801,7 @@ function renderMap() {
   try {
     mapHandle = MapHelpers.mountMap(el, {
       places: mapPlaces,
-      overlays: routeOverlay(),
+      overlays: mapOverlays(),
       center: view.center,
       zoom: view.zoom,
       bearing: state.nav && state.nav.heading !== null && state.nav.heading !== undefined ? state.nav.heading : 0,
@@ -2278,7 +2333,7 @@ function planHtml() {
       '<span id="route-stage">' + esc(state.routeStage || "Mengira laluan…") + '</span>' +
       '<span class="progress-elapsed" id="route-elapsed"></span></div>' +
       '<div class="progress-bar" aria-hidden="true"><span></span></div>' +
-      '<p class="xs dim" style="margin:6px 0 0">Laluan dipaparkan sebaik siap — kiraan lampu isyarat menyusul sejurus selepas itu, tanpa anda perlu menunggu.</p></div>';
+      '<p class="xs dim" style="margin:6px 0 0">Laluan dipaparkan sebaik siap — tanda lampu isyarat atas peta menyusul sejurus selepas itu, tanpa anda perlu menunggu.</p></div>';
   }
   if (state.routeError) h += '<p class="err-text">' + esc(state.routeError) + "</p>";
   h += "</section>";
@@ -2301,8 +2356,8 @@ function planHtml() {
       "</div>" +
       '<button type="button" class="primary-btn" data-act="nav-start">' + ic(P.nav, 18) + " Mula Navigasi Live</button>" +
       '<button type="button" class="primary-btn dark" data-act="guide-start">' + ic(P.play, 18) + " Mula Panduan Simpang</button>" +
-      '<p class="engine-note">Laluan dikira oleh ' + esc(r.engine) + ". Kiraan lampu isyarat dari data OpenStreetMap." +
-      (r.lightsPending ? " Sedang mengira lampu isyarat…" : (r.totalTrafficLights === null ? " Kiraan lampu isyarat tidak tersedia buat masa ini." : "")) + "</p>" +
+      '<p class="engine-note">Laluan dikira oleh ' + esc(r.engine) + ". Tanda lampu isyarat atas peta dari data OpenStreetMap." +
+      (r.lightsPending ? " Sedang mencari lampu isyarat sepanjang laluan…" : "") + "</p>" +
       (r.engineNote ? '<p class="engine-warn">' + esc(r.engineNote) + "</p>" : "");
 
     /* --- Tol: pecahan plaza + kelas kenderaan + elak tol --- */
@@ -2441,7 +2496,7 @@ function settingsHtml() {
   h += '<section class="card"><h2>Sumber data</h2><ul class="src-list">' +
     "<li>Carian tempat: senarai tempat Semenanjung terbina dalam app (berfungsi tanpa internet), ditambah carian dalam talian Open-Meteo & OpenStreetMap (Nominatim), atau TomTom bila key TomTom disimpan.</li>" +
     "<li>Laluan & arah simpang: OSRM & Valhalla (enjin percuma, dicuba bergilir) atau provider pilihan anda bila key tersedia.</li>" +
-    "<li>Kiraan lampu isyarat: nod <code>highway=traffic_signals</code> OpenStreetMap sepanjang laluan, untuk semua provider.</li>" +
+    "<li>Tanda lampu isyarat atas peta: nod <code>highway=traffic_signals</code> OpenStreetMap sepanjang laluan, untuk semua provider.</li>" +
     "<li>Anggaran tol: jadual plaza tol lebuh raya Semenanjung terbina dalam app, dipadankan dengan plaza yang dilalui laluan (anggaran sahaja, bukan kadar rasmi). Laluan tanpa tol dikira dengan pilihan elak tol pada enjin laluan.</li>" +
     '</ul><a class="attr-link" href="https://www.facebook.com/maps/attribution_terms" target="_blank" rel="noopener">© OpenStreetMap contributors, Map Data Legal Notices</a></section>';
   return h;
