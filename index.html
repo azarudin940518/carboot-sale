@@ -393,6 +393,57 @@
       .src-list code { font-size: 13px; }
       .attr-link { display: inline-block; padding: 8px 0; font-size: 14px; font-weight: 600; color: var(--accent); text-decoration: none; min-height: 32px; }
 
+      /* Progress kira laluan */
+      .progress-card { margin-top: 12px; background: var(--surface); border-radius: 16px; padding: 12px 14px; }
+      .progress-row { display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 700; }
+      .spinner { width: 18px; height: 18px; flex-shrink: 0; border-radius: 999px; border: 3px solid var(--border); border-top-color: var(--accent); animation: spin .8s linear infinite; }
+      @keyframes spin { to { transform: rotate(360deg); } }
+      .progress-bar { margin-top: 10px; height: 6px; border-radius: 999px; background: var(--border); overflow: hidden; }
+      .progress-bar span { display: block; height: 100%; width: 40%; border-radius: 999px; background: var(--accent); animation: slidebar 1.2s ease-in-out infinite; }
+      @keyframes slidebar { 0% { transform: translateX(-110%); } 100% { transform: translateX(280%); } }
+      .progress-elapsed { margin-left: auto; font-size: 12px; color: var(--dim); font-weight: 700; white-space: nowrap; }
+      .lights-pending { animation: pulse-dot 1s ease-in-out infinite; font-weight: 800; }
+      @keyframes pulse-dot { 0%, 100% { opacity: .3; } 50% { opacity: 1; } }
+      @media (prefers-reduced-motion: reduce) {
+        .spinner, .progress-bar span, .lights-pending { animation: none; }
+      }
+
+      /* Tol */
+      .totals { flex-wrap: wrap; gap: 12px 6px; }
+      .totals > div { min-width: 68px; }
+      .toll-list { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+      .toll-list li { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: var(--surface); border-radius: 12px; padding: 8px 12px; font-size: 13px; }
+      .toll-list .tp-name { font-weight: 700; display: block; }
+      .toll-list .tp-hwy { color: var(--dim); font-size: 12px; display: block; }
+      .toll-list .tp-amt { font-weight: 800; white-space: nowrap; }
+      .class-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 14px; }
+      .class-row label { font-size: 14px; font-weight: 700; }
+      .class-select { border: none; outline: none; background: var(--surface); color: var(--text); border-radius: 999px; padding: 8px 12px; font-size: 14px; font-weight: 700; font-family: inherit; max-width: 62%; }
+      .class-select:focus { box-shadow: 0 0 0 2px var(--accent); }
+      .seg { display: flex; gap: 4px; background: var(--surface); border-radius: 999px; padding: 4px; margin-top: 14px; }
+      .seg button { flex: 1; border-radius: 999px; padding: 9px 6px; font-size: 13px; font-weight: 800; color: var(--dim); }
+      .seg button.active { background: var(--accent); color: var(--on-accent); }
+      .compare-line { font-size: 12px; color: var(--dim); margin: 8px 0 0; line-height: 1.55; }
+      .key-field.primary input { box-shadow: 0 0 0 2px var(--accent); background: var(--surface); }
+      .key-note { font-size: 12px; color: var(--dim); margin: 6px 0 0; line-height: 1.5; }
+
+      /* Navigasi Live */
+      .nav-card { background: var(--navy); color: #fff; border-radius: 26px; padding: 18px 16px 14px; box-shadow: 0 18px 44px rgba(15,27,45,.4); }
+      .nav-main { display: flex; align-items: center; gap: 14px; }
+      .nav-icon { width: 72px; height: 72px; flex-shrink: 0; border-radius: 20px; background: var(--accent); color: #fff; display: flex; align-items: center; justify-content: center; }
+      .nav-text { flex: 1; min-width: 0; }
+      .nav-dist { margin: 0; font-size: 30px; font-weight: 800; line-height: 1.1; }
+      .nav-dist .unit { font-size: 16px; font-weight: 700; color: #7cc0ff; }
+      .nav-road { margin: 2px 0 0; font-size: 17px; font-weight: 700; line-height: 1.3; }
+      .nav-inst { margin: 2px 0 0; font-size: 13px; color: rgba(255,255,255,.75); line-height: 1.35; }
+      .nav-status { margin: 10px 0 0; font-size: 13px; font-weight: 700; color: #ffd479; line-height: 1.4; }
+      .nav-remain { display: flex; align-items: center; gap: 8px; margin-top: 14px; }
+      .nav-remain .nr { flex: 1; text-align: center; background: rgba(255,255,255,.08); border-radius: 14px; padding: 8px 4px; }
+      .nav-remain .nr b { display: block; font-size: 17px; font-weight: 800; }
+      .nav-remain .nr span { font-size: 11px; font-weight: 600; color: rgba(255,255,255,.7); }
+      .nav-end-btn { flex-shrink: 0; height: 52px; border-radius: 999px; background: var(--danger); color: #fff; padding: 0 20px; font-size: 15px; font-weight: 800; display: flex; align-items: center; gap: 6px; }
+      .nav-end-btn-lg { width: 100%; margin-top: 12px; height: 54px; border-radius: 999px; background: var(--danger); color: #fff; font-size: 16px; font-weight: 800; display: flex; align-items: center; justify-content: center; gap: 8px; }
+
       .hidden { display: none !important; }
 
       @media (min-width: 1024px) {
@@ -545,8 +596,13 @@ var state = {
   activeTripId: null,
   selectedStop: null,
   routeResult: null,
+  avoidRouteResult: null,
+  routeMode: "fastest",
+  vehicleClass: "1",
   routeError: null,
   routing: false,
+  routeStage: "",
+  routeStartedAt: 0,
   guideIdx: null,
   laneDismissedFor: null,
   expandedLeg: null,
@@ -555,7 +611,7 @@ var state = {
   searchError: null,
   searching: false,
   adding: false,
-  provider: "osm",
+  provider: "tomtom",
   keys: { petal: "", google: "", tomtom: "", here: "" },
   keyInputs: { petal: "", google: "", tomtom: "", here: "" },
   settingsSaved: false,
@@ -571,6 +627,7 @@ var state = {
   gpsBusy: false,
   gpsMsg: null,
   gpsError: false,
+  nav: null,
   sheetCollapsed: false
 };
 function newTrip(name) {
@@ -586,7 +643,10 @@ function activeTrip() {
 function stops() { var t = activeTrip(); return t ? t.stops : []; }
 function touchTrip() { var t = activeTrip(); if (t) t.updatedAt = Date.now(); }
 function clearRoute() {
-  state.routeResult = null; state.routeError = null;
+  /* Changing the trip ends live navigation — except during an automatic
+     re-route, which rebuilds the route around the current GPS position. */
+  if (state.nav && !state.nav.rerouting) endNavWatch();
+  state.routeResult = null; state.avoidRouteResult = null; state.routeMode = "fastest"; state.routeError = null;
   state.guideIdx = null; state.expandedLeg = null; state.laneDismissedFor = null;
   state.viewOverride = null;
 }
@@ -616,6 +676,121 @@ function tlGlyph(lg) {
   return '<span class="tl' + (lg ? " lg" : "") + '" aria-hidden="true"><i class="r"></i><i class="y"></i><i class="g"></i></span>';
 }
 function lightsText(n) { return n === null || n === undefined ? "—" : String(n); }
+function lightsCell(r) {
+  if (r && r.lightsPending) return '<span class="lights-pending" aria-label="Sedang mengira lampu isyarat">…</span>';
+  return lightsText(r ? r.totalTrafficLights : null);
+}
+/* The route currently on display: the fastest route, or the toll-free
+   alternative once the user has calculated and selected it. */
+function currentRoute() {
+  if (state.routeMode === "avoid" && state.avoidRouteResult) return state.avoidRouteResult;
+  return state.routeResult;
+}
+/* Resolve with the first promise factory that succeeds; reject only when
+   every factory has failed. Used to race mirror servers against each other
+   so one slow service no longer stalls the whole calculation. */
+function raceFirst(factories) {
+  return new Promise(function (resolve, reject) {
+    var done = false, failed = 0;
+    if (!factories.length) { reject(new Error("Tiada enjin")); return; }
+    factories.forEach(function (f) {
+      var p;
+      try { p = f(); } catch (e) { p = Promise.reject(e); }
+      Promise.resolve(p).then(function (v) {
+        if (!done) { done = true; resolve(v); }
+      }).catch(function (e) {
+        failed++;
+        if (failed >= factories.length && !done) { done = true; reject(e || new Error("Semua enjin gagal")); }
+      });
+    });
+  });
+}
+function haversineM(lat1, lng1, lat2, lng2) {
+  var R = 6371000, dLat = (lat2 - lat1) * Math.PI / 180, dLng = (lng2 - lng1) * Math.PI / 180;
+  var a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+  return 2 * R * Math.asin(Math.min(1, Math.sqrt(a)));
+}
+function pointSegDistM(p, a, b) {
+  var kx = 111320 * Math.cos(p.lat * Math.PI / 180), ky = 110540;
+  var px = p.lng * kx, py = p.lat * ky, ax = a.lng * kx, ay = a.lat * ky, bx = b.lng * kx, by = b.lat * ky;
+  var dx = bx - ax, dy = by - ay, len2 = dx * dx + dy * dy;
+  var t = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / len2));
+  var cx = ax + t * dx, cy = ay + t * dy;
+  return Math.sqrt((px - cx) * (px - cx) + (py - cy) * (py - cy));
+}
+
+/* ================= Toll estimate (jadual plaza Semenanjung) =================
+   Anggaran sahaja — kadar plaza sistem terbuka (barrier) yang terbina dalam
+   app, BUKAN kadar rasmi muktamad. Lebuh raya sistem tertutup (cth. PLUS
+   Utara–Selatan, NKVE, ELITE) caj ikut plaza masuk/keluar dan tidak termasuk
+   dalam jadual ini. rate1 = kadar Kereta Kelas 1 (RM); kelas lain dikira
+   dengan nisbah anggaran; moto = kadar motosikal bila diketahui. */
+var TOLL_CLASS_MULT = { "1": 1, "2": 1.9, "3": 2.9, "4": 0.6, "5": 1.2 };
+var TOLL_PLAZAS = [
+  { name: "Plaza Tol Terowong SMART", highway: "SMART", lat: 3.1410, lng: 101.7060, rate1: 3.00, moto: 0 },
+  { name: "Plaza Tol AKLEH (Ampang)", highway: "AKLEH", lat: 3.1635, lng: 101.7475, rate1: 2.50, moto: 0 },
+  { name: "Plaza Tol Batu (DUKE)", highway: "DUKE", lat: 3.1855, lng: 101.6760, rate1: 2.50, moto: 0 },
+  { name: "Plaza Tol Ayer Panas (DUKE)", highway: "DUKE", lat: 3.1810, lng: 101.7230, rate1: 2.50, moto: 0 },
+  { name: "Plaza Tol Sentul Pasar (DUKE)", highway: "DUKE", lat: 3.1970, lng: 101.6960, rate1: 2.50, moto: 0 },
+  { name: "Plaza Tol Alam Damai (SUKE)", highway: "SUKE", lat: 3.0720, lng: 101.7430, rate1: 2.30, moto: 0 },
+  { name: "Plaza Tol Bukit Teratai (SUKE)", highway: "SUKE", lat: 3.1180, lng: 101.7600, rate1: 2.30, moto: 0 },
+  { name: "Plaza Tol Penchala (SPRINT)", highway: "SPRINT Penchala Link", lat: 3.1410, lng: 101.6330, rate1: 3.00, moto: 0 },
+  { name: "Plaza Tol Damansara (SPRINT)", highway: "SPRINT", lat: 3.1290, lng: 101.6480, rate1: 2.50, moto: 0 },
+  { name: "Plaza Tol Kerinchi (SPRINT)", highway: "SPRINT Kerinchi Link", lat: 3.1120, lng: 101.6620, rate1: 2.50, moto: 0 },
+  { name: "Plaza Tol Penchala (LDP)", highway: "LDP", lat: 3.1140, lng: 101.6280, rate1: 2.10, moto: 0 },
+  { name: "Plaza Tol Petaling Jaya (LDP)", highway: "LDP", lat: 3.0990, lng: 101.6300, rate1: 2.10, moto: 0 },
+  { name: "Plaza Tol Puchong Barat (LDP)", highway: "LDP", lat: 3.0520, lng: 101.5950, rate1: 2.10, moto: 0 },
+  { name: "Plaza Tol Puchong Selatan (LDP)", highway: "LDP", lat: 3.0300, lng: 101.6160, rate1: 2.10, moto: 0 },
+  { name: "Plaza Tol Awan Besar (KESAS)", highway: "KESAS", lat: 3.0770, lng: 101.6540, rate1: 2.00, moto: 0 },
+  { name: "Plaza Tol Sunway (KESAS)", highway: "KESAS", lat: 3.0690, lng: 101.6100, rate1: 1.80, moto: 0 },
+  { name: "Plaza Tol Kemuning (KESAS)", highway: "KESAS", lat: 3.0380, lng: 101.5670, rate1: 1.80, moto: 0 },
+  { name: "Plaza Tol PJS2 (NPE)", highway: "NPE", lat: 3.0770, lng: 101.6420, rate1: 1.90, moto: 0 },
+  { name: "Plaza Tol Pantai Dalam (NPE)", highway: "NPE", lat: 3.0930, lng: 101.6650, rate1: 1.90, moto: 0 },
+  { name: "Plaza Tol Seri Kembangan (MEX)", highway: "MEX", lat: 3.0240, lng: 101.7050, rate1: 3.50, moto: 0 },
+  { name: "Plaza Tol Putrajaya (MEX)", highway: "MEX", lat: 2.9850, lng: 101.6880, rate1: 2.10, moto: 0 },
+  { name: "Plaza Tol Salak Selatan (BESRAYA)", highway: "BESRAYA", lat: 3.0950, lng: 101.7050, rate1: 2.00, moto: 0 },
+  { name: "Plaza Tol Mines (BESRAYA)", highway: "BESRAYA", lat: 3.0150, lng: 101.7050, rate1: 2.00, moto: 0 },
+  { name: "Plaza Tol Batu 9 (Grand Saga)", highway: "Lebuhraya Cheras–Kajang", lat: 3.0740, lng: 101.7600, rate1: 1.30, moto: 0 },
+  { name: "Plaza Tol Batu 11 (Grand Saga)", highway: "Lebuhraya Cheras–Kajang", lat: 3.0580, lng: 101.7750, rate1: 1.30, moto: 0 },
+  { name: "Plaza Tol Sungai Balak (SILK)", highway: "SILK", lat: 3.0280, lng: 101.7540, rate1: 1.80, moto: 0 },
+  { name: "Plaza Tol Sungai Long (SILK)", highway: "SILK", lat: 3.0450, lng: 101.7750, rate1: 1.80, moto: 0 },
+  { name: "Plaza Tol Gombak (Karak)", highway: "KL–Karak", lat: 3.2680, lng: 101.7090, rate1: 6.00, moto: 0 },
+  { name: "Plaza Tol Bentong (Karak)", highway: "KL–Karak", lat: 3.5140, lng: 101.9120, rate1: 3.50, moto: 0 },
+  { name: "Plaza Tol Jambatan Pulau Pinang (Perai)", highway: "Jambatan Pulau Pinang", lat: 5.3700, lng: 100.3950, rate1: 7.00, moto: 1.40 },
+  { name: "Plaza Tol Jambatan Sultan Abdul Halim (Batu Kawan)", highway: "Jambatan Kedua Pulau Pinang", lat: 5.2450, lng: 100.4250, rate1: 8.50, moto: 1.70 }
+];
+function tollAmount(pl) {
+  if (state.vehicleClass === "moto") return pl.moto || 0;
+  var m = TOLL_CLASS_MULT[state.vehicleClass] || 1;
+  return Math.round(pl.rate1 * m * 100) / 100;
+}
+function routeTollTotal(r) {
+  if (!r || !r.tollPlazas) return 0;
+  return Math.round(r.tollPlazas.reduce(function (a, p) { return a + tollAmount(p); }, 0) * 100) / 100;
+}
+function fmtRM(n) { return "RM" + Number(n || 0).toFixed(2); }
+/* Detect which known toll plazas the route geometry passes (within ~160 m
+   of the road line). Runs locally on the route already calculated — instant,
+   no extra network call. */
+function detectTollPlazas(legs) {
+  var pts = [];
+  legs.forEach(function (leg) {
+    (leg.geometry || []).forEach(function (c) { pts.push({ lat: c[1], lng: c[0] }); });
+  });
+  if (pts.length < 2) return [];
+  var hits = [];
+  TOLL_PLAZAS.forEach(function (pl) {
+    var best = Infinity, i;
+    for (i = 0; i < pts.length - 1; i++) {
+      var d = pointSegDistM(pl, pts[i], pts[i + 1]);
+      if (d < best) best = d;
+      if (best <= 60) break;
+    }
+    if (best <= 160) hits.push({ name: pl.name, highway: pl.highway, rate1: pl.rate1, moto: pl.moto });
+  });
+  return hits;
+}
 
 /* ================= Icons (inline SVG) ================= */
 function ic(paths, size) {
@@ -871,24 +1046,25 @@ function sliceGeometry(full, pts, legs) {
   }
 }
 function planRouteFree(pts) {
-  /* Free routing cascade across three independent engines, so one service
-     being down, slow or unreachable never leaves the user with no route:
-     1) OSRM demo server, 2) FOSSGIS OSRM instance (same API and response
-     format), 3) FOSSGIS Valhalla (different engine and API entirely).
-     Each attempt gets a short timeout so a stalled engine fails over fast
-     instead of leaving the user staring at a spinner. */
-  function osrmResult(base) {
-    return planRouteOsrmAt(pts, base, 15000).then(function (legs) {
-      return { legs: legs, engineName: "OpenStreetMap (OSRM)" };
-    });
-  }
-  return osrmResult("https://router.project-osrm.org/route/v1/driving/")
-    .catch(function () { return osrmResult("https://routing.openstreetmap.de/routed-car/route/v1/driving/"); })
-    .catch(function () {
-      return planRouteValhalla(pts).then(function (legs) {
-        return { legs: legs, engineName: "OpenStreetMap (Valhalla)" };
+  /* Free routing cascade: the two independent OSRM servers are raced in
+     parallel and the first answer wins (previously they were tried one
+     after another, so a slow first server stalled the whole calculation);
+     Valhalla (a different engine entirely) remains the final fallback. */
+  function osrm(base) {
+    return function () {
+      return planRouteOsrmAt(pts, base, 12000).then(function (legs) {
+        return { legs: legs, engineName: "OpenStreetMap (OSRM)" };
       });
+    };
+  }
+  return raceFirst([
+    osrm("https://router.project-osrm.org/route/v1/driving/"),
+    osrm("https://routing.openstreetmap.de/routed-car/route/v1/driving/")
+  ]).catch(function () {
+    return planRouteValhalla(pts, false).then(function (legs) {
+      return { legs: legs, engineName: "OpenStreetMap (Valhalla)" };
     });
+  });
 }
 function planRouteOsrmAt(pts, base, timeoutMs) {
   var coordStr = pts.map(function (s) { return s.lng + "," + s.lat; }).join(";");
@@ -958,13 +1134,14 @@ function valhallaDirection(type) {
     default: return "lurus";
   }
 }
-function planRouteValhalla(pts) {
+function planRouteValhalla(pts, avoidTolls) {
   var body = {
     locations: pts.map(function (s) { return { lat: s.lat, lon: s.lng }; }),
     costing: "auto",
     directions_options: { units: "kilometers", language: "en-US" },
     shape_format: "polyline6"
   };
+  if (avoidTolls) body.costing_options = { auto: { use_tolls: 0 } };
   return fetchJson("https://valhalla1.openstreetmap.de/route", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -1026,9 +1203,10 @@ function tomtomDirection(m) {
   if (m.indexOf("RIGHT") >= 0) return "kanan";
   return "lurus";
 }
-function planRouteTomTom(pts, key) {
+function planRouteTomTom(pts, key, avoidTolls) {
   var locs = pts.map(function (s) { return s.lat + "," + s.lng; }).join(":");
   var params = new URLSearchParams({ key: key, routeType: "fastest", travelMode: "car", traffic: "true", instructionsType: "text", language: "en-GB" });
+  if (avoidTolls) params.set("avoid", "tollRoads");
   return fetchJson("https://api.tomtom.com/routing/1/calculateRoute/" + locs + "/json?" + params.toString(), {}, 30000)
     .then(function (data) {
       var route = data.routes && data.routes[0];
@@ -1105,12 +1283,13 @@ function googleDirection(m) {
   if (m.indexOf("right") >= 0) return "kanan";
   return "lurus";
 }
-function planRouteGoogle(pts, key) {
+function planRouteGoogle(pts, key, avoidTolls) {
   var first = pts[0], last = pts[pts.length - 1];
   var params = new URLSearchParams({
     origin: first.lat + "," + first.lng, destination: last.lat + "," + last.lng,
     mode: "driving", language: "ms", key: key
   });
+  if (avoidTolls) params.set("avoid", "tolls");
   var mid = pts.slice(1, -1);
   if (mid.length) params.set("waypoints", mid.map(function (s) { return s.lat + "," + s.lng; }).join("|"));
   return fetchJson("https://maps.googleapis.com/maps/api/directions/json?" + params.toString(), {}, 30000)
@@ -1185,13 +1364,14 @@ function hereDirection(action, direction) {
     default: return "lurus";
   }
 }
-function planRouteHere(pts, key) {
+function planRouteHere(pts, key, avoidTolls) {
   var first = pts[0], last = pts[pts.length - 1];
   var params = new URLSearchParams({
     transportMode: "car",
     origin: first.lat + "," + first.lng, destination: last.lat + "," + last.lng,
     return: "polyline,actions,instructions,summary", lang: "ms-MY", apikey: key
   });
+  if (avoidTolls) params.set("avoid[features]", "tollRoad");
   pts.slice(1, -1).forEach(function (s) { params.append("via", s.lat + "," + s.lng); });
   return fetchJson("https://router.hereapi.com/v8/routes?" + params.toString(), {}, 30000)
     .then(function (data) {
@@ -1235,36 +1415,91 @@ function planRouteHere(pts, key) {
     });
 }
 
-/* ================= Traffic lights (Overpass / OSM) ================= */
+/* ================= Traffic lights (Overpass / OSM) =================
+   Diagnosis of the old failure: it sent ONE heavy `around:` polyline query
+   (120 points, 25 s server timeout) to a single endpoint, then tried the
+   second endpoint only after the first fully timed out — public Overpass
+   mirrors routinely 504/timeout on that query shape, so the count came
+   back null ("—"). The new approach uses cheap bounding-box queries
+   instead: the route is split into ~2.5 km chunks, each chunk queries the
+   traffic_signals nodes inside its padded bbox (a fast index scan), four
+   mirrors are raced in parallel with the payload validated (Overpass can
+   return HTTP 200 with an error body — that must count as failure), one
+   retry wave covers transient 504s, and nodes are finally counted
+   client-side by their real distance (<= 35 m) to the route line,
+   deduplicated by node id. */
 var OVERPASS_ENDPOINTS = [
   "https://overpass-api.de/api/interpreter",
-  "https://maps.mail.ru/osm/tools/overpass/api/interpreter"
+  "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+  "https://overpass.nchc.org.tw/api/interpreter",
+  "https://overpass.kumi.systems/api/interpreter"
 ];
+function overpassRace(query, timeoutMs) {
+  return raceFirst(OVERPASS_ENDPOINTS.map(function (ep) {
+    return function () {
+      return fetchJson(ep, {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ data: query }).toString()
+      }, timeoutMs || 15000).then(function (data) {
+        if (!data || data.error || !Array.isArray(data.elements)) throw new Error("Overpass tiada data");
+        return data;
+      });
+    };
+  }));
+}
+function overpassQuery(query, timeoutMs) {
+  return overpassRace(query, timeoutMs).catch(function () {
+    return new Promise(function (res) { setTimeout(res, 2000); })
+      .then(function () { return overpassRace(query, timeoutMs); });
+  });
+}
 function countTrafficLights(coords) {
   if (coords.length < 2) return Promise.resolve(0);
-  var pts = downsample(coords, 120);
-  var latlon = pts.map(function (c) { return c[1] + "," + c[0]; }).join(",");
-  var query = '[out:json][timeout:25];node["highway"="traffic_signals"](around:30,' + latlon + ");out count;";
-  function tryEndpoint(i) {
-    if (i >= OVERPASS_ENDPOINTS.length) return Promise.resolve(null);
-    return fetchJson(OVERPASS_ENDPOINTS[i], {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ data: query }).toString()
-    }, 35000).then(function (data) {
-      var total = data.elements && data.elements[0] && data.elements[0].tags && data.elements[0].tags.total;
-      if (total != null && isFinite(Number(total))) return Number(total);
-      return tryEndpoint(i + 1);
-    }).catch(function () { return tryEndpoint(i + 1); });
+  var line = coords.map(function (c) { return { lat: c[1], lng: c[0] }; });
+  var chunks = [], cur = [line[0]], acc = 0, i;
+  for (i = 1; i < line.length; i++) {
+    acc += haversineM(line[i - 1].lat, line[i - 1].lng, line[i].lat, line[i].lng);
+    cur.push(line[i]);
+    if (acc >= 2500) { chunks.push(cur); cur = [line[i]]; acc = 0; }
   }
-  return tryEndpoint(0);
+  if (cur.length > 1 || chunks.length === 0) chunks.push(cur);
+  return Promise.all(chunks.map(function (chunk) {
+    var minLat = Infinity, maxLat = -Infinity, minLng = Infinity, maxLng = -Infinity, j;
+    for (j = 0; j < chunk.length; j++) {
+      minLat = Math.min(minLat, chunk[j].lat); maxLat = Math.max(maxLat, chunk[j].lat);
+      minLng = Math.min(minLng, chunk[j].lng); maxLng = Math.max(maxLng, chunk[j].lng);
+    }
+    var pad = 0.0008;
+    var bbox = (minLat - pad).toFixed(6) + "," + (minLng - pad).toFixed(6) + "," +
+      (maxLat + pad).toFixed(6) + "," + (maxLng + pad).toFixed(6);
+    var query = '[out:json][timeout:20];node["highway"="traffic_signals"](' + bbox + ");out;";
+    return overpassQuery(query, 20000).then(function (data) { return data.elements; });
+  })).then(function (lists) {
+    var seen = {}, total = 0;
+    lists.forEach(function (els) {
+      els.forEach(function (e) {
+        if (e.type !== "node" || seen[e.id] || e.lat === undefined || e.lon === undefined) return;
+        seen[e.id] = 1;
+        var p = { lat: e.lat, lng: e.lon }, best = Infinity, i;
+        for (i = 0; i < line.length - 1; i++) {
+          var d = pointSegDistM(p, line[i], line[i + 1]);
+          if (d < best) best = d;
+          if (best <= 35) break;
+        }
+        if (best <= 35) total++;
+      });
+    });
+    return total;
+  }).catch(function () { return null; });
 }
 
 /* ================= Plan route orchestration ================= */
 function flatSteps() {
-  if (!state.routeResult) return [];
+  var r = currentRoute();
+  if (!r) return [];
   var out = [];
-  state.routeResult.legs.forEach(function (leg, legIdx) {
+  r.legs.forEach(function (leg, legIdx) {
     leg.steps.forEach(function (s) {
       var copy = {}; for (var k in s) copy[k] = s[k];
       copy.legIdx = legIdx; out.push(copy);
@@ -1272,24 +1507,55 @@ function flatSteps() {
   });
   return out;
 }
-function planRoute() {
+var routeTimer = null;
+function setRouteStage(txt) {
+  state.routeStage = txt;
+  var el = document.getElementById("route-stage");
+  if (el) el.textContent = txt;
+}
+function startRouteProgress(stage) {
+  state.routing = true;
+  state.routeStage = stage;
+  state.routeStartedAt = Date.now();
+  if (routeTimer) clearInterval(routeTimer);
+  routeTimer = setInterval(function () {
+    var el = document.getElementById("route-elapsed");
+    if (el && state.routeStartedAt) {
+      el.textContent = Math.max(1, Math.round((Date.now() - state.routeStartedAt) / 1000)) + " saat";
+    }
+  }, 500);
+}
+function stopRouteProgress() {
+  state.routing = false;
+  if (routeTimer) { clearInterval(routeTimer); routeTimer = null; }
+}
+function planRoute(opts) {
+  opts = opts || {};
+  var avoid = !!opts.avoidTolls;
   var pts = stops().map(function (s) { return { name: s.name, lat: s.lat, lng: s.lng }; });
   if (pts.length < 2 || state.routing) return;
-  state.routing = true; state.routeError = null; renderSheet();
+  startRouteProgress(avoid ? "Mengira laluan tanpa tol…" : "Menghubungi enjin laluan…");
+  state.routeError = null;
+  renderSheet();
 
   var attempts = [];
-  if (state.keys.tomtom) attempts.push({ name: "TomTom", run: function () { return planRouteTomTom(pts, state.keys.tomtom); } });
-  if (state.provider === "google" && state.keys.google) attempts.push({ name: "Google Maps", run: function () { return planRouteGoogle(pts, state.keys.google); } });
-  if (state.provider === "here" && state.keys.here) attempts.push({ name: "HERE", run: function () { return planRouteHere(pts, state.keys.here); } });
+  if (state.keys.tomtom) attempts.push({ name: "TomTom", run: function () { return planRouteTomTom(pts, state.keys.tomtom, avoid); } });
+  if (state.provider === "google" && state.keys.google) attempts.push({ name: "Google Maps", run: function () { return planRouteGoogle(pts, state.keys.google, avoid); } });
+  if (state.provider === "here" && state.keys.here) attempts.push({ name: "HERE", run: function () { return planRouteHere(pts, state.keys.here, avoid); } });
 
   var engine = "OpenStreetMap (OSRM)", engineNote = "";
   function tryAttempt(i) {
     if (i >= attempts.length) {
+      setRouteStage(avoid ? "Mengira laluan tanpa tol (enjin percuma)…" : "Mengira laluan (enjin percuma)…");
       if (attempts.length > 0) engineNote = "Enjin berbayar tidak dapat digunakan — laluan dikira dengan enjin percuma OpenStreetMap.";
-      return planRouteFree(pts).then(function (res) {
+      var freePromise = avoid
+        ? planRouteValhalla(pts, true).then(function (legs) { return { legs: legs, engineName: "OpenStreetMap (Valhalla)" }; })
+        : planRouteFree(pts);
+      return freePromise.then(function (res) {
         engine = res.engineName;
         if (state.provider === "petal") engineNote = "Petal Maps tiada API laluan berasaskan key — laluan dikira dengan enjin percuma OpenStreetMap.";
-        else if (state.provider !== "osm" && !engineNote) engineNote = "Tiada API key untuk provider dipilih — laluan dikira dengan enjin percuma OpenStreetMap.";
+        else if (state.provider === "tomtom" && !state.keys.tomtom && !engineNote) engineNote = "TomTom ialah provider utama app ini — masukkan API key TomTom dalam tab Tetapan untuk carian, laluan & trafik TomTom. Buat masa ini laluan dikira dengan enjin percuma OpenStreetMap.";
+        else if (state.provider !== "osm" && state.provider !== "tomtom" && !engineNote) engineNote = "Tiada API key untuk provider dipilih — laluan dikira dengan enjin percuma OpenStreetMap.";
         return res.legs;
       });
     }
@@ -1298,27 +1564,46 @@ function planRoute() {
   }
 
   tryAttempt(0).then(function (legs) {
-    return Promise.all(legs.map(function (leg) {
-      return countTrafficLights(leg.geometry).then(function (n) {
-        var copy = {}; for (var k in leg) copy[k] = leg[k];
-        copy.trafficLights = n; return copy;
-      });
-    })).then(function (withLights) {
-      var totalKm = Math.round(withLights.reduce(function (a, l) { return a + l.distanceKm; }, 0) * 10) / 10;
-      var totalMin = withLights.reduce(function (a, l) { return a + l.durationMin; }, 0);
-      var allKnown = withLights.every(function (l) { return l.trafficLights !== null; });
-      var totalLights = allKnown ? withLights.reduce(function (a, l) { return a + (l.trafficLights || 0); }, 0) : null;
-      state.routing = false;
-      state.routeResult = {
-        engine: engine, engineNote: engineNote,
-        totalDistanceKm: totalKm, totalDurationMin: totalMin,
-        totalTrafficLights: totalLights, legs: withLights
-      };
+    var totalKm = Math.round(legs.reduce(function (a, l) { return a + l.distanceKm; }, 0) * 10) / 10;
+    var totalMin = legs.reduce(function (a, l) { return a + l.durationMin; }, 0);
+    var result = {
+      engine: engine, engineNote: engineNote,
+      totalDistanceKm: totalKm, totalDurationMin: totalMin,
+      totalTrafficLights: null, lightsPending: true,
+      tollPlazas: detectTollPlazas(legs),
+      avoidTolls: avoid, legs: legs
+    };
+    if (avoid) { state.avoidRouteResult = result; state.routeMode = "avoid"; }
+    else { state.routeResult = result; state.routeMode = "fastest"; }
+    stopRouteProgress();
+    /* The route is shown IMMEDIATELY — the old flow blocked the whole
+       result on the slow Overpass traffic-light count (the ~36 s wait).
+       The count now fills in asynchronously when it arrives. */
+    renderAll();
+    if (state.nav && state.nav.rerouting) {
+      state.nav.rerouting = false;
+      state.nav.stepIdx = navFirstStepIdx();
+      state.nav.msg = "Laluan baharu dikira dari kedudukan anda — teruskan perjalanan.";
+      state.nav.lastMapPos = null;
       renderAll();
+    }
+    Promise.all(legs.map(function (leg) {
+      return countTrafficLights(leg.geometry).then(function (n) { leg.trafficLights = n; });
+    })).then(function () {
+      var allKnown = legs.every(function (l) { return l.trafficLights !== null; });
+      result.totalTrafficLights = allKnown ? legs.reduce(function (a, l) { return a + (l.trafficLights || 0); }, 0) : null;
+      result.lightsPending = false;
+      renderSheet();
     });
   }).catch(function () {
-    state.routing = false;
-    state.routeError = "Laluan tidak dapat dikira — semua enjin laluan (OSRM & Valhalla) tidak dapat dicapai. Semak sambungan internet anda dan tekan Kira Laluan sekali lagi.";
+    stopRouteProgress();
+    if (state.nav && state.nav.rerouting) {
+      state.nav.rerouting = false;
+      state.nav.msg = "Kira semula laluan gagal — semak sambungan internet anda.";
+    }
+    state.routeError = avoid
+      ? "Laluan tanpa tol tidak dapat dikira buat masa ini. Semak sambungan internet anda dan cuba lagi."
+      : "Laluan tidak dapat dikira — semua enjin laluan (OSRM & Valhalla) tidak dapat dicapai. Semak sambungan internet anda dan tekan Kira Laluan sekali lagi.";
     renderSheet();
   });
 }
@@ -1350,9 +1635,10 @@ function guideStep() {
   return fs[Math.min(state.guideIdx, fs.length - 1)];
 }
 function routeOverlay() {
-  if (!state.routeResult) return undefined;
+  var r = currentRoute();
+  if (!r) return undefined;
   var coords = [];
-  state.routeResult.legs.forEach(function (leg) {
+  r.legs.forEach(function (leg) {
     leg.geometry.forEach(function (c) { coords.push(c); });
   });
   if (coords.length < 2) return undefined;
@@ -1378,11 +1664,20 @@ function renderMap() {
   el.innerHTML = "";
   var list = stops();
   var gs = guideStep();
-  var view = (state.guideIdx !== null && gs)
-    ? { center: { lat: gs.lat, lng: gs.lng }, zoom: 17 }
-    : state.viewOverride
-      ? { center: { lat: state.viewOverride.lat, lng: state.viewOverride.lng }, zoom: state.viewOverride.zoom }
-      : fitView(list);
+  var view;
+  if (state.nav && state.myLoc) {
+    var nfs = flatSteps();
+    var nstep = nfs.length ? nfs[Math.min(state.nav.stepIdx, nfs.length - 1)] : null;
+    var nearTurn = nstep && state.nav.lastFix
+      ? haversineM(state.nav.lastFix.lat, state.nav.lastFix.lng, nstep.lat, nstep.lng) <= 120 : false;
+    view = { center: { lat: state.myLoc.lat, lng: state.myLoc.lng }, zoom: nearTurn ? 18 : 17 };
+  } else if (state.guideIdx !== null && gs) {
+    view = { center: { lat: gs.lat, lng: gs.lng }, zoom: 17 };
+  } else if (state.viewOverride) {
+    view = { center: { lat: state.viewOverride.lat, lng: state.viewOverride.lng }, zoom: state.viewOverride.zoom };
+  } else {
+    view = fitView(list);
+  }
   var mapPlaces = list.map(function (s) { return { label: s.name, lat: s.lat, lng: s.lng }; });
   if (state.myLoc) mapPlaces.push({ label: "Lokasi saya", lat: state.myLoc.lat, lng: state.myLoc.lng });
   try {
@@ -1391,6 +1686,7 @@ function renderMap() {
       overlays: routeOverlay(),
       center: view.center,
       zoom: view.zoom,
+      bearing: state.nav && state.nav.heading !== null && state.nav.heading !== undefined ? state.nav.heading : 0,
       baseStyle: "light",
       marker: function (_place, index, selected) {
         if (state.myLoc && index === list.length) {
@@ -1422,6 +1718,7 @@ function scrollToStop(idx) {
 /* ================= Render: top ================= */
 function renderTop() {
   var host = document.getElementById("top-inner");
+  if (state.nav) { host.innerHTML = navHudHtml(); return; }
   var gs = guideStep();
   var fs = flatSteps();
   if (state.guideIdx !== null && gs) {
@@ -1491,7 +1788,8 @@ function renderTop() {
 /* ================= Render: sheet ================= */
 function renderSheet() {
   var host = document.getElementById("sheet-body");
-  if (state.tab === "plan") host.innerHTML = planHtml();
+  if (state.nav) host.innerHTML = navSheetHtml();
+  else if (state.tab === "plan") host.innerHTML = planHtml();
   else if (state.tab === "trips") host.innerHTML = tripsHtml();
   else host.innerHTML = settingsHtml();
   bindSheet(host);
@@ -1500,12 +1798,14 @@ function renderSheet() {
 }
 function renderSummaryChip() {
   var chip = document.getElementById("summary-chip");
-  if (state.guideIdx === null && state.routeResult && state.tab === "plan") {
+  var r = currentRoute();
+  if (state.guideIdx === null && !state.nav && r && state.tab === "plan") {
     chip.className = "summary-chip show";
     chip.innerHTML =
-      '<span><span class="ic">' + ic(P.car, 17) + "</span>" + state.routeResult.totalDistanceKm.toFixed(1) + " km</span>" +
-      '<span><span class="ic">' + ic(P.clock, 17) + "</span>" + fmtDur(state.routeResult.totalDurationMin) + "</span>" +
-      "<span>" + tlGlyph(false) + lightsText(state.routeResult.totalTrafficLights) + "</span>";
+      '<span><span class="ic">' + ic(P.car, 17) + "</span>" + r.totalDistanceKm.toFixed(1) + " km</span>" +
+      '<span><span class="ic">' + ic(P.clock, 17) + "</span>" + fmtDur(r.totalDurationMin) + "</span>" +
+      "<span>" + tlGlyph(false) + lightsCell(r) + "</span>" +
+      "<span>" + fmtRM(routeTollTotal(r)) + " tol</span>";
   } else {
     chip.className = "summary-chip";
     chip.innerHTML = "";
@@ -1611,6 +1911,204 @@ function useMyLocationAsStart() {
   locateOnce(insert);
 }
 
+/* ================= Navigasi Live =================
+   Mod berasingan daripada perancang trip: GPS watchPosition menjejak
+   lokasi secara langsung, peta mengikut & berpusing ikut arah pergerakan,
+   langkah simpang mara automatik bila dilalui, dan laluan dikira semula
+   secara automatik bila pengguna terkeluar dari laluan. */
+function navFirstStepIdx() {
+  var fs = flatSteps();
+  for (var i = 0; i < fs.length; i++) if (fs[i].direction !== "mula") return i;
+  return 0;
+}
+function bearingDeg(a, b) {
+  var dLng = (b.lng - a.lng) * Math.PI / 180;
+  var lat1 = a.lat * Math.PI / 180, lat2 = b.lat * Math.PI / 180;
+  var y = Math.sin(dLng) * Math.cos(lat2);
+  var x = Math.cos(lat1) * Math.sin(lat2) - Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLng);
+  return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+}
+function distToRouteLine(lat, lng) {
+  var r = currentRoute();
+  if (!r) return Infinity;
+  var p = { lat: lat, lng: lng }, best = Infinity;
+  r.legs.forEach(function (leg) {
+    var g = leg.geometry || [], i;
+    for (i = 0; i < g.length - 1; i++) {
+      var d = pointSegDistM(p, { lat: g[i][1], lng: g[i][0] }, { lat: g[i + 1][1], lng: g[i + 1][0] });
+      if (d < best) best = d;
+    }
+  });
+  return best;
+}
+function startNav() {
+  if (!currentRoute() || state.nav) return;
+  if (!("geolocation" in navigator)) {
+    state.gpsMsg = "GPS tidak tersedia pada peranti ini — Navigasi Live tidak dapat dimulakan.";
+    state.gpsError = true;
+    renderGps();
+    return;
+  }
+  state.guideIdx = null;
+  state.nav = {
+    stepIdx: navFirstStepIdx(), watchId: null, offRouteStreak: 0,
+    rerouting: false, arrived: false, msg: "Menunggu isyarat GPS…",
+    heading: null, lastFix: null, lastMapPos: null,
+    remainingM: null, remainingMin: null
+  };
+  state.nav.watchId = navigator.geolocation.watchPosition(navOnPosition, navOnError,
+    { enableHighAccuracy: true, timeout: 15000, maximumAge: 1000 });
+  setSheetCollapsed(false);
+  renderAll();
+}
+function endNavWatch() {
+  if (state.nav && state.nav.watchId !== null && "geolocation" in navigator) {
+    try { navigator.geolocation.clearWatch(state.nav.watchId); } catch (e) {}
+  }
+  state.nav = null;
+}
+function stopNav() { endNavWatch(); renderAll(); }
+function navOnError(err) {
+  if (!state.nav) return;
+  state.nav.msg = err && err.code === 1
+    ? "Kebenaran lokasi ditolak — Navigasi Live perlukan akses GPS. Benarkan lokasi dalam tetapan browser."
+    : "Isyarat GPS lemah — sedang mencuba lagi…";
+  renderTop(); renderSheet();
+}
+function navOnPosition(pos) {
+  var nav = state.nav;
+  if (!nav) return;
+  var lat = pos.coords.latitude, lng = pos.coords.longitude;
+  if (!isFinite(lat) || !isFinite(lng)) return;
+  var prev = nav.lastFix;
+  state.myLoc = { lat: lat, lng: lng };
+  nav.lastFix = { lat: lat, lng: lng };
+  if (pos.coords.heading !== null && pos.coords.heading !== undefined && isFinite(pos.coords.heading) && (pos.coords.speed || 0) > 0.5) {
+    nav.heading = pos.coords.heading;
+  } else if (prev && haversineM(prev.lat, prev.lng, lat, lng) > 6) {
+    nav.heading = bearingDeg(prev, { lat: lat, lng: lng });
+  }
+  if (!nav.rerouting) nav.msg = null;
+
+  var fs = flatSteps();
+  if (!fs.length) { renderTop(); renderSheet(); renderGps(); return; }
+  if (nav.stepIdx >= fs.length) nav.stepIdx = fs.length - 1;
+  var step = fs[nav.stepIdx];
+  var advanced = 0;
+  while (step && step.direction !== "tiba" && haversineM(lat, lng, step.lat, step.lng) <= 30 && advanced < 12) {
+    nav.stepIdx++;
+    step = fs[nav.stepIdx];
+    advanced++;
+  }
+  var list = stops();
+  var dest = list[list.length - 1];
+  if ((step && step.direction === "tiba" && haversineM(lat, lng, step.lat, step.lng) <= 40) ||
+      (dest && haversineM(lat, lng, dest.lat, dest.lng) <= 30)) {
+    nav.arrived = true;
+    nav.stepIdx = fs.length - 1;
+    step = fs[nav.stepIdx];
+  }
+  if (step) {
+    var rem = haversineM(lat, lng, step.lat, step.lng), i;
+    for (i = nav.stepIdx; i < fs.length; i++) rem += fs[i].distanceM || 0;
+    nav.remainingM = rem;
+    var r = currentRoute();
+    if (r && r.totalDistanceKm > 0) {
+      nav.remainingMin = Math.max(1, Math.round(r.totalDurationMin * (rem / (r.totalDistanceKm * 1000))));
+    }
+  }
+  if (!nav.arrived && !nav.rerouting) {
+    var off = distToRouteLine(lat, lng);
+    nav.offRouteStreak = off > 60 ? nav.offRouteStreak + 1 : 0;
+    if (nav.offRouteStreak >= 3) { navReroute(); return; }
+  }
+  renderTop(); renderSheet(); renderGps();
+  var needMap = !nav.lastMapPos || haversineM(nav.lastMapPos.lat, nav.lastMapPos.lng, lat, lng) >= 12 || advanced > 0;
+  if (needMap) { nav.lastMapPos = { lat: lat, lng: lng }; renderMap(); }
+}
+function navReroute() {
+  var nav = state.nav;
+  if (!nav || nav.rerouting) return;
+  nav.rerouting = true;
+  nav.offRouteStreak = 0;
+  var t = activeTrip();
+  if (!t || !state.myLoc) { stopNav(); return; }
+  var dests = t.stops.slice(1);
+  t.stops = [{ id: uid++, name: "Lokasi saya", address: "Titik GPS semasa", lat: state.myLoc.lat, lng: state.myLoc.lng, isMyLoc: true }].concat(dests);
+  touchTrip();
+  clearRoute();
+  nav.msg = "Anda terkeluar dari laluan — mengira semula laluan…";
+  renderAll();
+  planRoute();
+}
+function navHudHtml() {
+  var nav = state.nav, fs = flatSteps();
+  var step = fs.length ? fs[Math.min(nav.stepIdx, fs.length - 1)] : null;
+  var list = stops();
+  var h = '<div class="nav-card">';
+  if (nav.arrived) {
+    h += '<div class="nav-main"><span class="nav-icon">' + dirIcon("tiba", 40) + '</span>' +
+      '<div class="nav-text"><p class="nav-dist">Anda telah sampai</p>' +
+      '<p class="nav-road">' + esc(list.length ? list[list.length - 1].name : "Destinasi") + "</p></div></div>";
+  } else if (step) {
+    var d = nav.lastFix ? haversineM(nav.lastFix.lat, nav.lastFix.lng, step.lat, step.lng) : null;
+    h += '<div class="nav-main"><span class="nav-icon">' + dirIcon(step.direction, 40) + '</span>' +
+      '<div class="nav-text">' +
+      '<p class="nav-dist">' + (d === null ? "…" : fmtDist(d)) + "</p>" +
+      '<p class="nav-road">' + esc(step.roadName || step.instruction) + "</p>" +
+      '<p class="nav-inst">' + esc(step.instruction) + "</p></div></div>";
+  } else {
+    h += '<p class="nav-road">Memulakan navigasi…</p>';
+  }
+  if (nav.msg) h += '<p class="nav-status">' + esc(nav.msg) + "</p>";
+  h += '<div class="nav-remain">' +
+    '<div class="nr"><b>' + (nav.remainingM === null ? "—" : fmtDist(nav.remainingM)) + "</b><span>Jarak tinggal</span></div>" +
+    '<div class="nr"><b>' + (nav.remainingMin === null ? "—" : fmtDur(nav.remainingMin)) + "</b><span>Masa tinggal</span></div>" +
+    '<button type="button" class="nav-end-btn" data-act="nav-end" aria-label="Tamat navigasi">' + ic(P.x, 18) + " Tamat</button></div>";
+  h += "</div>";
+  /* Lane pop-up: appears automatically when the next junction is close. */
+  if (!nav.arrived && step && nav.lastFix) {
+    var d2 = haversineM(nav.lastFix.lat, nav.lastFix.lng, step.lat, step.lng);
+    var hint = laneHintFor(step.direction);
+    if (d2 <= 150 && hint) {
+      h += '<div class="lane-card" role="dialog" aria-label="Panduan lorong">' +
+        '<div class="lane-head"><div style="min-width:0">' +
+        '<p class="lane-kicker">Panduan lorong</p>' +
+        '<p class="lane-road">' + esc(step.roadName || step.instruction) + "</p></div></div>" +
+        '<div class="lane-row">' + hint.lanes.map(function (lane) {
+          return '<div class="lane-cell' + (lane.active ? " active" : "") + '">' + dirIcon(lane.dir, lane.active ? 34 : 24) +
+            (lane.active ? '<span class="lane-tag">Lorong anda</span>' : "") + "</div>";
+        }).join("") + "</div>" +
+        '<p class="lane-label">' + esc(hint.label) + "</p></div>";
+    }
+  }
+  return h;
+}
+function navSheetHtml() {
+  var nav = state.nav, fs = flatSteps();
+  var h = '<section class="card"><h2>' + (nav.arrived ? "Anda telah sampai" : "Navigasi Live") + "</h2>" +
+    '<p class="small dim" style="margin:6px 0 0">' +
+    (nav.rerouting ? "Mengira semula laluan dari kedudukan anda…"
+      : nav.arrived ? "Anda sampai ke destinasi. Tekan Tamat Navigasi untuk kembali ke perancang trip."
+      : "GPS menjejak lokasi anda secara langsung. Peta mengikut kedudukan & arah pergerakan; langkah simpang mara automatik dan laluan dikira semula jika anda terkeluar dari laluan.") + "</p>" +
+    '<div class="totals" style="margin-top:12px">' +
+      '<div><p class="total-v">' + (nav.remainingM === null ? "—" : fmtDist(nav.remainingM)) + '</p><p class="total-l">Jarak tinggal</p></div>' +
+      '<div><p class="total-v">' + (nav.remainingMin === null ? "—" : fmtDur(nav.remainingMin)) + '</p><p class="total-l">Masa tinggal</p></div>' +
+      '<div><p class="total-v">' + (fs.length ? (Math.min(nav.stepIdx, fs.length - 1) + 1) + " / " + fs.length : "—") + '</p><p class="total-l">Langkah simpang</p></div>' +
+    "</div>";
+  if (!nav.arrived && fs.length) {
+    var upcoming = fs.slice(nav.stepIdx, nav.stepIdx + 5);
+    h += '<ol class="steps">' + upcoming.map(function (s, i) {
+      return '<li><div class="step-btn" style="cursor:default"><span class="step-ic">' + dirIcon(s.direction, 18) + "</span>" +
+        '<span class="step-text"><span class="step-inst">' + esc(s.instruction) + "</span>" +
+        (s.roadName && s.roadName !== s.instruction ? '<span class="step-road">' + esc(s.roadName) + "</span>" : "") + "</span>" +
+        '<span class="step-dist">' + (i === 0 && nav.lastFix ? fmtDist(haversineM(nav.lastFix.lat, nav.lastFix.lng, s.lat, s.lng)) : fmtDist(s.distanceM)) + "</span></div></li>";
+    }).join("") + "</ol>";
+  }
+  h += '<button type="button" class="nav-end-btn-lg" data-act="nav-end">' + ic(P.x, 19) + " Tamat Navigasi</button></section>";
+  return h;
+}
+
 /* ================= Bottom sheet: tarik / kecut ================= */
 function setSheetCollapsed(collapsed) {
   state.sheetCollapsed = !!collapsed;
@@ -1711,21 +2209,67 @@ function planHtml() {
     h += '<button type="button" class="primary-btn" data-act="plan-route" ' + (state.routing ? "disabled" : "") + ">" +
       ic(P.route, 19) + (state.routing ? "Mengira laluan & lampu isyarat…" : "Kira Laluan") + "</button>";
   }
+  if (state.routing) {
+    h += '<div class="progress-card" role="status" aria-live="polite">' +
+      '<div class="progress-row"><span class="spinner" aria-hidden="true"></span>' +
+      '<span id="route-stage">' + esc(state.routeStage || "Mengira laluan…") + '</span>' +
+      '<span class="progress-elapsed" id="route-elapsed"></span></div>' +
+      '<div class="progress-bar" aria-hidden="true"><span></span></div>' +
+      '<p class="xs dim" style="margin:6px 0 0">Laluan dipaparkan sebaik siap — kiraan lampu isyarat menyusul sejurus selepas itu, tanpa anda perlu menunggu.</p></div>';
+  }
   if (state.routeError) h += '<p class="err-text">' + esc(state.routeError) + "</p>";
   h += "</section>";
 
-  if (state.routeResult) {
-    var r = state.routeResult;
+  var r = currentRoute();
+  if (r) {
+    var classOptions = [
+      { id: "1", label: "Kereta — Kelas 1" },
+      { id: "moto", label: "Motosikal" },
+      { id: "2", label: "Kelas 2 — van / pikap" },
+      { id: "3", label: "Kelas 3 — lori 3+ gandar" },
+      { id: "4", label: "Kelas 4 — teksi" },
+      { id: "5", label: "Kelas 5 — bas" }
+    ];
     h += '<section class="card"><div class="totals">' +
       '<div><p class="total-v"><span class="ic">' + ic(P.car, 20) + "</span>" + r.totalDistanceKm.toFixed(1) + ' <span class="unit">km</span></p><p class="total-l">Jumlah jarak</p></div>' +
       '<div><p class="total-v"><span class="ic">' + ic(P.clock, 20) + "</span>" + fmtDur(r.totalDurationMin) + '</p><p class="total-l">Masa memandu</p></div>' +
-      '<div><p class="total-v">' + tlGlyph(true) + lightsText(r.totalTrafficLights) + '</p><p class="total-l">Lampu isyarat</p></div>' +
+      '<div><p class="total-v">' + tlGlyph(true) + lightsCell(r) + '</p><p class="total-l">Lampu isyarat</p></div>' +
+      '<div><p class="total-v"><span class="unit">RM</span>' + routeTollTotal(r).toFixed(2) + '</p><p class="total-l">Anggaran tol</p></div>' +
       "</div>" +
+      '<button type="button" class="primary-btn" data-act="nav-start">' + ic(P.nav, 18) + " Mula Navigasi Live</button>" +
       '<button type="button" class="primary-btn dark" data-act="guide-start">' + ic(P.play, 18) + " Mula Panduan Simpang</button>" +
       '<p class="engine-note">Laluan dikira oleh ' + esc(r.engine) + ". Kiraan lampu isyarat dari data OpenStreetMap." +
-      (r.totalTrafficLights === null ? " Kiraan lampu isyarat tidak tersedia buat masa ini." : "") + "</p>" +
-      (r.engineNote ? '<p class="engine-warn">' + esc(r.engineNote) + "</p>" : "") +
-    "</section>";
+      (r.lightsPending ? " Sedang mengira lampu isyarat…" : (r.totalTrafficLights === null ? " Kiraan lampu isyarat tidak tersedia buat masa ini." : "")) + "</p>" +
+      (r.engineNote ? '<p class="engine-warn">' + esc(r.engineNote) + "</p>" : "");
+
+    /* --- Tol: pecahan plaza + kelas kenderaan + elak tol --- */
+    h += '<div class="class-row"><label for="vehclass">Kelas kenderaan (tol)</label>' +
+      '<select class="class-select" id="vehclass" data-act-change="vehclass" aria-label="Kelas kenderaan untuk anggaran tol">' +
+      classOptions.map(function (o) {
+        return '<option value="' + o.id + '"' + (state.vehicleClass === o.id ? " selected" : "") + ">" + o.label + "</option>";
+      }).join("") + "</select></div>";
+    if (r.tollPlazas.length) {
+      h += '<ul class="toll-list">' + r.tollPlazas.map(function (pl) {
+        return '<li><span><span class="tp-name">' + esc(pl.name) + '</span><span class="tp-hwy">' + esc(pl.highway) + '</span></span>' +
+          '<span class="tp-amt">' + fmtRM(tollAmount(pl)) + "</span></li>";
+      }).join("") + "</ul>";
+    } else {
+      h += '<p class="small dim" style="margin:10px 0 0">Tiada plaza tol dikesan sepanjang laluan ini — anggaran tol ' + fmtRM(0) + ".</p>";
+    }
+    h += '<p class="engine-note">Anggaran tol ikut jadual plaza tol terbina dalam app — anggaran sahaja, bukan kadar rasmi muktamad. Lebuh raya sistem tertutup (cth. PLUS, NKVE, ELITE) caj ikut plaza masuk/keluar dan mungkin tidak termasuk.</p>';
+
+    if (state.routeResult && state.avoidRouteResult) {
+      var f = state.routeResult, a = state.avoidRouteResult;
+      h += '<div class="seg" role="group" aria-label="Pilih jenis laluan">' +
+        '<button type="button" data-act="route-mode" data-mode="fastest" class="' + (state.routeMode === "fastest" ? "active" : "") + '">Laluan terpantas</button>' +
+        '<button type="button" data-act="route-mode" data-mode="avoid" class="' + (state.routeMode === "avoid" ? "active" : "") + '">Elak tol</button></div>' +
+        '<p class="compare-line">Terpantas: ' + f.totalDistanceKm.toFixed(1) + " km · " + fmtDur(f.totalDurationMin) + " · tol " + fmtRM(routeTollTotal(f)) +
+        "<br>Tanpa tol: " + a.totalDistanceKm.toFixed(1) + " km · " + fmtDur(a.totalDurationMin) + " · tol " + fmtRM(routeTollTotal(a)) + "</p>";
+    } else if (state.routeResult) {
+      h += '<button type="button" class="ghost-btn" data-act="plan-avoid" ' + (state.routing ? "disabled" : "") + '>' +
+        ic(P.route, 17) + (state.routing ? "Sedang mengira…" : "Kira laluan tanpa tol untuk banding") + "</button>";
+    }
+    h += "</section>";
 
     h += r.legs.map(function (leg, li) {
       var expanded = state.expandedLeg === li;
@@ -1734,7 +2278,7 @@ function planHtml() {
         '<span class="leg-meta">' +
           '<span><span class="ic">' + ic(P.car, 15) + "</span> " + leg.distanceKm.toFixed(1) + " km</span>" +
           '<span><span class="ic">' + ic(P.clock, 15) + "</span> " + fmtDur(leg.durationMin) + "</span>" +
-          "<span>" + tlGlyph(false) + " " + lightsText(leg.trafficLights) + " lampu isyarat</span>" +
+          "<span>" + tlGlyph(false) + " " + (r.lightsPending ? "…" : lightsText(leg.trafficLights)) + " lampu isyarat</span>" +
         "</span></span>" +
         '<span class="leg-chev">' + ic(expanded ? P.chevU : P.chevD, 19) + "</span></button>";
       if (expanded) {
@@ -1809,7 +2353,7 @@ function settingsHtml() {
   ];
   var h = '<section class="card"><h2>Provider peta & laluan</h2>' +
     '<p class="provider-status" role="status" style="margin-top:6px"><span class="dot' + (label === "Percuma (OpenStreetMap)" ? " green" : "") + '"></span>Provider aktif sekarang: ' + esc(label) + "</p>" +
-    '<p class="small dim" style="margin:6px 0 0">App berfungsi penuh tanpa sebarang key. Masukkan TomTom API Key anda sendiri di bawah untuk jadikan TomTom enjin utama carian dan laluan.</p>' +
+    '<p class="small dim" style="margin:6px 0 0">TomTom ialah provider utama app ini dan dipilih secara lalai. Masukkan API key TomTom anda di bawah — bila key ada, carian tempat, laluan dan trafik langsung guna TomTom dahulu. Selagi key kosong, enjin percuma OpenStreetMap digunakan sebagai fallback sementara supaya app tetap berfungsi penuh.</p>' +
     '<div class="radio-group" role="radiogroup" aria-label="Pilih provider">' +
     PROVIDERS.map(function (p) {
       return '<label class="radio-card' + (state.provider === p.id ? " sel" : "") + '">' +
@@ -1818,10 +2362,13 @@ function settingsHtml() {
     }).join("") + "</div>" +
     keyRows.map(function (row) {
       var saved = state.keys[row.id];
-      return '<div class="key-field"><label for="key-' + row.id + '">' + esc(row.label) + "</label>" +
+      var isPrimary = row.id === "tomtom";
+      return '<div class="key-field' + (isPrimary ? " primary" : "") + '"><label for="key-' + row.id + '">' + esc(row.label) + "</label>" +
         '<input id="key-' + row.id + '" data-key="' + row.id + '" type="password" autocomplete="off" placeholder="' +
         (saved ? "Tersimpan (••••" + esc(saved.slice(-4)) + ") — taip untuk ganti" : "Belum ada key") +
-        '" value="' + esc(state.keyInputs[row.id]) + '" /></div>';
+        '" value="' + esc(state.keyInputs[row.id]) + '" />' +
+        (isPrimary ? '<p class="key-note">Key utama app — diutamakan untuk carian, laluan & trafik. Kiraan lampu isyarat dan anggaran tol dikira daripada data laluan itu sendiri.</p>' : "") +
+        "</div>";
     }).join("") +
     '<button type="button" class="primary-btn" data-act="settings-save">' + ic(P.check, 18) + " Simpan Tetapan</button>" +
     '<p class="xs dim" style="margin:8px 0 0;text-align:center">Key disimpan untuk sesi ini sahaja.</p>' +
@@ -1832,6 +2379,7 @@ function settingsHtml() {
     "<li>Carian tempat: senarai tempat Semenanjung terbina dalam app (berfungsi tanpa internet), ditambah carian dalam talian Open-Meteo & OpenStreetMap (Nominatim), atau TomTom bila key TomTom disimpan.</li>" +
     "<li>Laluan & arah simpang: OSRM & Valhalla (enjin percuma, dicuba bergilir) atau provider pilihan anda bila key tersedia.</li>" +
     "<li>Kiraan lampu isyarat: nod <code>highway=traffic_signals</code> OpenStreetMap sepanjang laluan, untuk semua provider.</li>" +
+    "<li>Anggaran tol: jadual plaza tol lebuh raya Semenanjung terbina dalam app, dipadankan dengan plaza yang dilalui laluan (anggaran sahaja, bukan kadar rasmi). Laluan tanpa tol dikira dengan pilihan elak tol pada enjin laluan.</li>" +
     '</ul><a class="attr-link" href="https://www.facebook.com/maps/attribution_terms" target="_blank" rel="noopener">© OpenStreetMap contributors, Map Data Legal Notices</a></section>';
   return h;
 }
@@ -1899,6 +2447,12 @@ function bindSheet(host) {
       renderSheet();
     });
   });
+  host.querySelectorAll("[data-act-change='vehclass']").forEach(function (sel) {
+    sel.addEventListener("change", function (e) {
+      state.vehicleClass = e.target.value;
+      renderSheet();
+    });
+  });
 }
 
 document.addEventListener("click", function (e) {
@@ -1953,6 +2507,20 @@ document.addEventListener("click", function (e) {
       break;
     case "plan-route":
       planRoute();
+      break;
+    case "nav-start":
+      startNav();
+      break;
+    case "nav-end":
+      stopNav();
+      break;
+    case "plan-avoid":
+      planRoute({ avoidTolls: true });
+      break;
+    case "route-mode":
+      state.routeMode = btn.getAttribute("data-mode") === "avoid" ? "avoid" : "fastest";
+      state.expandedLeg = null;
+      renderAll();
       break;
     case "leg-toggle":
       state.expandedLeg = state.expandedLeg === idx ? null : idx;
