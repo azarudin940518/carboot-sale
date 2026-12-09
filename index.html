@@ -54,7 +54,7 @@
 
       .app { position: relative; height: 100dvh; overflow: hidden; --sheet-h: 56dvh; }
       .app.sheet-collapsed { --sheet-h: 148px; }
-      .app.dragging .sheet, .app.dragging .gps-btn, .app.dragging .gps-toast { transition: none !important; }
+      .app.dragging .sheet, .app.dragging .gps-btn, .app.dragging .gps-toast, .app.dragging .view-toggle { transition: none !important; }
       #map-wrap { position: absolute; inset: 0; }
       #map { position: absolute; inset: 0; width: 100%; height: 100%; }
       #map-fallback { position: absolute; inset: 0; background: #dceefb; display: none; }
@@ -220,6 +220,20 @@
       }
       .gps-btn.active { background: var(--accent); color: var(--on-accent); }
       .gps-btn:disabled { opacity: .55; }
+
+      /* ---------- Tukar pandangan 2D / 3D ---------- */
+      .view-toggle {
+        position: absolute; right: 12px; bottom: calc(var(--sheet-h) + 76px); z-index: 16;
+        display: flex; gap: 4px; padding: 4px; border-radius: 999px;
+        background: var(--surface); box-shadow: 0 10px 28px rgba(15,27,45,.32);
+        transition: bottom .3s ease;
+      }
+      .view-toggle button {
+        min-width: 54px; height: 42px; padding: 0 14px; border-radius: 999px;
+        font-size: 15px; font-weight: 800; color: var(--dim);
+        display: flex; align-items: center; justify-content: center; gap: 6px;
+      }
+      .view-toggle button.active { background: var(--accent); color: var(--on-accent); box-shadow: 0 4px 12px rgba(27,127,224,.35); }
       .gps-toast {
         position: absolute; left: 12px; right: 76px; bottom: calc(var(--sheet-h) + 16px); z-index: 16;
         background: var(--navy); color: #fff; border-radius: 16px; padding: 10px 14px;
@@ -457,6 +471,7 @@
         }
         .sheet-handle { display: none; }
         .gps-btn { right: 20px; bottom: 84px; }
+        .view-toggle { right: 20px; bottom: 148px; }
         .gps-toast { left: auto; right: 20px; bottom: 148px; max-width: 320px; }
         #map-fallback p { bottom: 24px; }
         .summary-chip.show { display: flex; }
@@ -480,6 +495,12 @@
       <div class="summary-chip" id="summary-chip"></div>
 
       <div class="gps-toast hidden" id="gps-toast" role="status"></div>
+      <div class="view-toggle" id="view-toggle" role="group" aria-label="Mod pandangan peta: 2D atau 3D">
+        <button type="button" id="view-2d-btn" data-act="view-2d" aria-pressed="true" aria-label="Pandangan 2D — peta rata dari atas">2D</button>
+        <button type="button" id="view-3d-btn" data-act="view-3d" aria-pressed="false" aria-label="Pandangan 3D — peta condong dengan bangunan 3D">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2 3 7v10l9 5 9-5V7l-9-5Z"/><path d="m3 7 9 5 9-5"/><path d="M12 12v10"/></svg>3D
+        </button>
+      </div>
       <button type="button" class="gps-btn" id="gps-btn" data-act="gps" aria-label="Lokasi saya (GPS)">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="2" x2="5" y1="12" y2="12"/><line x1="19" x2="22" y1="12" y2="12"/><line x1="12" x2="12" y1="2" y2="5"/><line x1="12" x2="12" y1="19" y2="22"/><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="3"/></svg>
       </button>
@@ -628,7 +649,12 @@ var state = {
   gpsMsg: null,
   gpsError: false,
   nav: null,
-  sheetCollapsed: false
+  sheetCollapsed: false,
+  view3d: false,
+  buildings: null,
+  buildingsKey: null,
+  buildingsFailKey: null,
+  viewHint: null
 };
 function newTrip(name) {
   return { id: uid++, name: name, stops: [], updatedAt: Date.now() };
@@ -655,6 +681,19 @@ function activeEngineLabel() {
   if (state.provider === "google" && state.keys.google) return "Google Maps";
   if (state.provider === "here" && state.keys.here) return "HERE";
   return "Percuma (OpenStreetMap)";
+}
+/* Status line that keeps the DEFAULT provider visible (TomTom, chosen by
+   default) alongside the engine that is actually calculating right now —
+   the free OpenStreetMap engine is only a fallback while no key is saved. */
+function providerStatusText() {
+  var engine = activeEngineLabel();
+  if (engine !== "Percuma (OpenStreetMap)") return "Provider aktif: " + engine;
+  if (state.provider === "osm") return "Provider aktif: Percuma (OpenStreetMap)";
+  var selName = state.provider === "tomtom" ? "TomTom"
+    : state.provider === "google" ? "Google Maps"
+    : state.provider === "here" ? "HERE"
+    : state.provider === "petal" ? "Petal Maps" : "OpenStreetMap";
+  return "Provider lalai: " + selName + " · Enjin aktif: Percuma (OpenStreetMap)";
 }
 
 /* ================= Formatting ================= */
@@ -1763,16 +1802,233 @@ function signalOverlay() {
 }
 function mapOverlays() {
   var out = [];
+  var b = buildingsOverlay();
+  if (b) out.push(b);
   var route = routeOverlay();
   if (route) out = out.concat(route);
   var sig = signalOverlay();
   if (sig) out.push(sig);
   return out.length ? out : undefined;
 }
+
+/* ================= Pandangan 3D =================
+   Mod 3D peta biasa: kamera dicondongkan (pitch) dengan perspektif,
+   peta boleh diputar (bearing) dan dizum, dan bangunan di sekeliling
+   kawasan paparan dilukis sebagai blok 3D (fill-extrusion) menggunakan
+   footprint & ketinggian bangunan OpenStreetMap. Lapisan bangunan
+   hanya wujud dalam mod 3D dan muncul bila zoom cukup dekat (>= 14). */
+function buildingsOverlay() {
+  if (!state.view3d || !state.buildings || !state.buildings.features.length) return null;
+  return {
+    id: "b3d",
+    data: state.buildings,
+    layers: [{
+      id: "b3d-fill", type: "fill-extrusion", source: "b3d", minzoom: 14,
+      paint: {
+        "fill-extrusion-color": "#b7c9de",
+        "fill-extrusion-height": ["get", "height"],
+        "fill-extrusion-base": 0,
+        "fill-extrusion-opacity": 0.88,
+        "fill-extrusion-vertical-gradient": true
+      }
+    }]
+  };
+}
+function buildingsToGeoJson(els) {
+  var feats = [];
+  (els || []).forEach(function (e) {
+    if (e.type !== "way" || !e.geometry || e.geometry.length < 3) return;
+    var ring = e.geometry.map(function (p) { return [p.lon, p.lat]; });
+    var first = ring[0], last = ring[ring.length - 1];
+    if (first[0] !== last[0] || first[1] !== last[1]) ring.push([first[0], first[1]]);
+    if (ring.length < 4) return;
+    var tags = e.tags || {};
+    var h = parseFloat(tags.height);
+    if (!isFinite(h)) {
+      var lv = parseFloat(tags["building:levels"]);
+      h = isFinite(lv) ? lv * 3.2 : 12;
+    }
+    h = Math.max(4, Math.min(300, h));
+    feats.push({ type: "Feature", properties: { height: Math.round(h * 10) / 10 }, geometry: { type: "Polygon", coordinates: [ring] } });
+  });
+  return { type: "FeatureCollection", features: feats.slice(0, 1600) };
+}
+function fetchBuildings(center) {
+  var dLat = 0.008, dLng = 0.010;
+  var bbox = (center.lat - dLat).toFixed(6) + "," + (center.lng - dLng).toFixed(6) + "," +
+    (center.lat + dLat).toFixed(6) + "," + (center.lng + dLng).toFixed(6);
+  var query = '[out:json][timeout:25];way["building"](' + bbox + ");out geom 1600;";
+  var body = new URLSearchParams({ data: query }).toString();
+  return raceFirst(OVERPASS_ENDPOINTS.map(function (url) {
+    return function () {
+      return fetchJson(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: body
+      }, 25000).then(function (data) {
+        if (!data || data.error || !Array.isArray(data.elements)) throw new Error("Overpass tiada data");
+        return data.elements;
+      });
+    };
+  }));
+}
+var lastViewCenter = KL_CENTER;
+var buildingsLoadingKey = null;
+function ensureBuildings(center) {
+  if (!state.view3d || state.mapFailed || !center) return;
+  var key = center.lat.toFixed(3) + "," + center.lng.toFixed(3);
+  if (state.buildingsKey === key || buildingsLoadingKey === key || state.buildingsFailKey === key) return;
+  buildingsLoadingKey = key;
+  fetchBuildings(center).then(function (els) {
+    buildingsLoadingKey = null;
+    state.buildings = buildingsToGeoJson(els);
+    state.buildingsKey = key;
+    if (state.view3d) renderMap();
+  }).catch(function () {
+    buildingsLoadingKey = null;
+    state.buildingsFailKey = key;
+    if (state.view3d && !state.gpsMsg) {
+      state.viewHint = "Bangunan 3D tak dapat dimuatkan buat masa ini — condong, putar & zoom 3D masih berfungsi.";
+      renderGps();
+    }
+  });
+}
+
+/* ---------- Kamera 3D ----------
+   The map control mounts its MapLibre map inside its own React tree and
+   only accepts center/zoom options, so the app locates the live map
+   instance in that tree (duck-typed, fully guarded) to drive pitch &
+   bearing with easeTo. If the instance cannot be found, entering 3D
+   falls back to the map engine's own keyboard camera controls
+   (Shift+Arrow = tilt/rotate, + = zoom), and the engine's touch &
+   compass gestures for tilt/rotate stay available either way. */
+var cameraSeq = 0;
+var cameraZoomInNext = false;
+var cameraFlattenNext = false;
+function isMapLike(o) {
+  return !!o && typeof o === "object" &&
+    typeof o.easeTo === "function" && typeof o.setPitch === "function" &&
+    typeof o.getPitch === "function" && typeof o.getCanvas === "function" &&
+    typeof o.addLayer === "function";
+}
+function scanFiberForMap(f) {
+  try {
+    if (isMapLike(f.stateNode)) return f.stateNode;
+    var hook = f.memoizedState, g = 0;
+    while (hook && g++ < 80) {
+      var ms = hook.memoizedState;
+      if (isMapLike(ms)) return ms;
+      if (ms && typeof ms === "object" && isMapLike(ms.current)) return ms.current;
+      hook = hook.next;
+    }
+  } catch (e) {}
+  return null;
+}
+function findMapInstance() {
+  try {
+    var host = document.getElementById("map");
+    if (!host) return null;
+    var fiber = null, i, j;
+    var keys = Object.keys(host);
+    for (i = 0; i < keys.length; i++) {
+      if (keys[i].indexOf("__reactContainer$") === 0 || keys[i].indexOf("__reactFiber$") === 0) { fiber = host[keys[i]]; break; }
+    }
+    if (!fiber) {
+      var nodes = host.querySelectorAll("*");
+      for (i = 0; i < nodes.length && !fiber; i++) {
+        var ks = Object.keys(nodes[i]);
+        for (j = 0; j < ks.length; j++) {
+          if (ks[j].indexOf("__reactFiber$") === 0) { fiber = nodes[i][ks[j]]; break; }
+        }
+      }
+    }
+    if (!fiber) return null;
+    if (fiber.current && typeof fiber.current === "object" && "stateNode" in fiber.current && !("memoizedState" in fiber)) fiber = fiber.current;
+    while (fiber.return) fiber = fiber.return;
+    var seen = [], stack = [fiber], guard = 0;
+    while (stack.length && guard++ < 6000) {
+      var f = stack.pop();
+      if (!f || seen.indexOf(f) >= 0) continue;
+      seen.push(f);
+      var hit = scanFiberForMap(f);
+      if (hit) return hit;
+      if (f.child) stack.push(f.child);
+      if (f.sibling) stack.push(f.sibling);
+      if (f.alternate) stack.push(f.alternate);
+    }
+  } catch (e) {}
+  return null;
+}
+function applyCamera(map, zoomIn) {
+  var reduce = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  var dur = reduce ? 0 : 750;
+  try {
+    if (state.nav && state.myLoc) {
+      var b = state.nav.heading;
+      map.easeTo({
+        center: [state.myLoc.lng, state.myLoc.lat],
+        pitch: state.view3d ? 55 : 0,
+        bearing: (b === null || b === undefined) ? map.getBearing() : b,
+        duration: dur
+      });
+    } else if (state.view3d) {
+      var opts = { pitch: 58, bearing: -18, duration: dur };
+      if (zoomIn) opts.zoom = Math.max(map.getZoom(), 15);
+      map.easeTo(opts);
+    } else {
+      map.easeTo({ pitch: 0, bearing: 0, duration: dur });
+    }
+  } catch (e) {}
+}
+function dispatchMapKey(keyCode, shiftKey) {
+  var host = document.getElementById("map");
+  if (!host) return;
+  var target = host.querySelector("canvas") || host;
+  try {
+    var ev = new KeyboardEvent("keydown", { bubbles: true, cancelable: true, shiftKey: !!shiftKey });
+    Object.defineProperty(ev, "keyCode", { value: keyCode });
+    Object.defineProperty(ev, "which", { value: keyCode });
+    target.dispatchEvent(ev);
+  } catch (e) {}
+}
+function keyboardEnter3D() {
+  var n = 0;
+  var iv = setInterval(function () {
+    dispatchMapKey(38, true); /* Shift+ArrowUp — condong +10° setiap tekanan */
+    n++;
+    if (n >= 6) {
+      clearInterval(iv);
+      dispatchMapKey(39, true); /* Shift+ArrowRight — putar 15° */
+      dispatchMapKey(187, false); /* + — zoom dekat */
+      dispatchMapKey(187, false);
+    }
+  }, 70);
+}
+function scheduleCamera(zoomIn) {
+  var seq = ++cameraSeq;
+  var tries = 0;
+  var iv = setInterval(function () {
+    if (seq !== cameraSeq) { clearInterval(iv); return; }
+    tries++;
+    var map = findMapInstance();
+    if (map) { clearInterval(iv); applyCamera(map, zoomIn); return; }
+    if (tries === 10 && zoomIn) keyboardEnter3D();
+    if (tries > 40) clearInterval(iv);
+  }, 150);
+}
+function renderMapControls() {
+  var t = document.getElementById("view-toggle");
+  if (!t) return;
+  t.classList.toggle("hidden", !!state.mapFailed);
+  var b2 = document.getElementById("view-2d-btn"), b3 = document.getElementById("view-3d-btn");
+  if (b2) { b2.classList.toggle("active", !state.view3d); b2.setAttribute("aria-pressed", state.view3d ? "false" : "true"); }
+  if (b3) { b3.classList.toggle("active", !!state.view3d); b3.setAttribute("aria-pressed", state.view3d ? "true" : "false"); }
+}
 function showFallback() {
   state.mapFailed = true;
   document.getElementById("map").style.display = "none";
   document.getElementById("map-fallback").style.display = "block";
+  renderMapControls();
 }
 function renderMap() {
   if (state.mapFailed) return;
@@ -1796,6 +2052,7 @@ function renderMap() {
   } else {
     view = fitView(list);
   }
+  lastViewCenter = view.center;
   var mapPlaces = list.map(function (s) { return { label: s.name, lat: s.lat, lng: s.lng }; });
   if (state.myLoc) mapPlaces.push({ label: "Lokasi saya", lat: state.myLoc.lat, lng: state.myLoc.lng });
   try {
@@ -1827,6 +2084,12 @@ function renderMap() {
       try { mapHandle.selectPlace(state.selectedStop); } catch (e) {}
     }
   } catch (e) { showFallback(); }
+  /* Pandangan 3D: muatkan bangunan sekeliling pusat paparan dan
+     condongkan kamera (pitch/bearing) pada instance peta baharu ini. */
+  if (state.view3d) ensureBuildings(view.center);
+  var camZoomIn = cameraZoomInNext, camFlatten = cameraFlattenNext;
+  cameraZoomInNext = false; cameraFlattenNext = false;
+  if (state.view3d || state.nav || camFlatten) scheduleCamera(camZoomIn);
 }
 function scrollToStop(idx) {
   var row = document.getElementById("stop-row-" + idx);
@@ -1953,10 +2216,11 @@ function renderGps() {
   }
   var toast = document.getElementById("gps-toast");
   if (toast) {
-    if (state.gpsMsg) {
-      toast.textContent = state.gpsMsg;
+    var msg = state.gpsMsg || state.viewHint;
+    if (msg) {
+      toast.textContent = msg;
       toast.classList.remove("hidden");
-      toast.classList.toggle("err", !!state.gpsError);
+      toast.classList.toggle("err", !!(state.gpsMsg && state.gpsError));
     } else {
       toast.classList.add("hidden");
       toast.textContent = "";
@@ -2285,7 +2549,7 @@ function planHtml() {
   var t = activeTrip();
   var list = stops();
   var label = activeEngineLabel();
-  var h = '<p class="provider-status" role="status"><span class="dot' + (label === "Percuma (OpenStreetMap)" ? " green" : "") + '"></span>Provider aktif: ' + esc(label) + "</p>";
+  var h = '<p class="provider-status" role="status"><span class="dot' + (label === "Percuma (OpenStreetMap)" ? " green" : "") + '"></span>' + esc(providerStatusText()) + "</p>";
 
   h += '<section class="card"><div class="trip-head"><h2>' + esc(t ? t.name : "Trip semasa") + "</h2>";
   if (list.length >= 2) {
@@ -2470,7 +2734,7 @@ function settingsHtml() {
     { id: "here", label: "API key HERE" }
   ];
   var h = '<section class="card"><h2>Provider peta & laluan</h2>' +
-    '<p class="provider-status" role="status" style="margin-top:6px"><span class="dot' + (label === "Percuma (OpenStreetMap)" ? " green" : "") + '"></span>Provider aktif sekarang: ' + esc(label) + "</p>" +
+    '<p class="provider-status" role="status" style="margin-top:6px"><span class="dot' + (label === "Percuma (OpenStreetMap)" ? " green" : "") + '"></span>' + esc(providerStatusText()) + "</p>" +
     '<p class="small dim" style="margin:6px 0 0">TomTom ialah provider utama app ini dan dipilih secara lalai. Masukkan API key TomTom anda di bawah — bila key ada, carian tempat, laluan dan trafik langsung guna TomTom dahulu. Selagi key kosong, enjin percuma OpenStreetMap digunakan sebagai fallback sementara supaya app tetap berfungsi penuh.</p>' +
     '<div class="radio-group" role="radiogroup" aria-label="Pilih provider">' +
     PROVIDERS.map(function (p) {
@@ -2493,8 +2757,18 @@ function settingsHtml() {
     (state.settingsSaved ? '<p class="ok-text">Tetapan disimpan.</p>' : "") +
   "</section>";
 
+  h += '<section class="card"><h2>Pandangan peta</h2>' +
+    '<p class="small dim" style="margin:6px 0 0">Mod 3D menccondongkan peta dengan perspektif 3D dan memaparkan bangunan 3D di sekeliling kawasan paparan — sama seperti peta navigasi biasa. Butang 2D / 3D juga ada terapung di penjuru peta.</p>' +
+    '<div class="seg" role="group" aria-label="Mod pandangan peta">' +
+      '<button type="button" data-act="view-2d" class="' + (!state.view3d ? "active" : "") + '">2D — rata dari atas</button>' +
+      '<button type="button" data-act="view-3d" class="' + (state.view3d ? "active" : "") + '">3D — condong & bangunan</button>' +
+    "</div>" +
+    '<p class="xs dim" style="margin:8px 0 0;line-height:1.55">Dalam mod 3D: seret dua jari ke atas / bawah untuk condong (tilt), seret dua jari berpusing atau seret kompas peta untuk putar, cubit atau skrol untuk zoom dengan perspektif. Bangunan 3D muncul bila zoom dekat (aras 14 ke atas).</p>' +
+  "</section>";
+
   h += '<section class="card"><h2>Sumber data</h2><ul class="src-list">' +
     "<li>Carian tempat: senarai tempat Semenanjung terbina dalam app (berfungsi tanpa internet), ditambah carian dalam talian Open-Meteo & OpenStreetMap (Nominatim), atau TomTom bila key TomTom disimpan.</li>" +
+    "<li>Bangunan 3D (mod 3D): footprint & ketinggian bangunan OpenStreetMap di sekeliling kawasan paparan, dilukis sebagai blok 3D bila peta dicondongkan.</li>" +
     "<li>Laluan & arah simpang: OSRM & Valhalla (enjin percuma, dicuba bergilir) atau provider pilihan anda bila key tersedia.</li>" +
     "<li>Tanda lampu isyarat atas peta: nod <code>highway=traffic_signals</code> OpenStreetMap sepanjang laluan, untuk semua provider.</li>" +
     "<li>Anggaran tol: jadual plaza tol lebuh raya Semenanjung terbina dalam app, dipadankan dengan plaza yang dilalui laluan (anggaran sahaja, bukan kadar rasmi). Laluan tanpa tol dikira dengan pilihan elak tol pada enjin laluan.</li>" +
@@ -2582,6 +2856,22 @@ document.addEventListener("click", function (e) {
   var list = stops();
 
   switch (act) {
+    case "view-3d":
+      if (!state.view3d) {
+        state.view3d = true;
+        cameraZoomInNext = true;
+        state.viewHint = "Mod 3D aktif — peta condong dengan perspektif & bangunan 3D (zoom dekat untuk nampak bangunan). Seret dua jari ke atas/bawah untuk condong, seret berpusing atau guna kompas peta untuk putar.";
+        renderAll();
+      }
+      break;
+    case "view-2d":
+      if (state.view3d) {
+        state.view3d = false;
+        cameraFlattenNext = true;
+        state.viewHint = null;
+        renderAll();
+      }
+      break;
     case "gps":
       doLocate();
       break;
@@ -2717,6 +3007,7 @@ function renderAll() {
   renderSheet();
   renderMap();
   renderGps();
+  renderMapControls();
 }
 
 /* ================= Init ================= */
