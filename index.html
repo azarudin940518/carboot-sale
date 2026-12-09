@@ -1416,82 +1416,140 @@ function planRouteHere(pts, key, avoidTolls) {
 }
 
 /* ================= Traffic lights (Overpass / OSM) =================
-   Diagnosis of the old failure: it sent ONE heavy `around:` polyline query
-   (120 points, 25 s server timeout) to a single endpoint, then tried the
-   second endpoint only after the first fully timed out — public Overpass
-   mirrors routinely 504/timeout on that query shape, so the count came
-   back null ("—"). The new approach uses cheap bounding-box queries
-   instead: the route is split into ~2.5 km chunks, each chunk queries the
-   traffic_signals nodes inside its padded bbox (a fast index scan), four
-   mirrors are raced in parallel with the payload validated (Overpass can
-   return HTTP 200 with an error body — that must count as failure), one
-   retry wave covers transient 504s, and nodes are finally counted
-   client-side by their real distance (<= 35 m) to the route line,
-   deduplicated by node id. */
+   Speed fix: the previous version split the route into ~2.5 km chunks and
+   raced four Overpass mirrors per chunk plus a retry wave — a short city
+   route fired up to 16 requests with 20 s timeouts, so the count took
+   ~28-30 s to appear. Now the WHOLE route sends exactly ONE bounding-box
+   query (`out skel` — id + coordinates only, half the payload), to one
+   endpoint at a time: normally a single request to the primary endpoint,
+   with one fallback endpoint tried only if the first fails or times out.
+   Server and client timeouts are both 10 s, there is no retry wave, and
+   the result is cached for 7 days keyed by the route geometry — a
+   repeated route shows its count instantly with no network call at all.
+   Nodes are still counted client-side by their real distance (<= 35 m)
+   to the route line, deduplicated by node id, and attributed to the
+   first leg they touch so per-leg counts stay exact. */
 var OVERPASS_ENDPOINTS = [
   "https://overpass-api.de/api/interpreter",
-  "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
-  "https://overpass.nchc.org.tw/api/interpreter",
-  "https://overpass.kumi.systems/api/interpreter"
+  "https://maps.mail.ru/osm/tools/overpass/api/interpreter"
 ];
-function overpassRace(query, timeoutMs) {
-  return raceFirst(OVERPASS_ENDPOINTS.map(function (ep) {
-    return function () {
-      return fetchJson(ep, {
-        method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded" },
-        body: new URLSearchParams({ data: query }).toString()
-      }, timeoutMs || 15000).then(function (data) {
-        if (!data || data.error || !Array.isArray(data.elements)) throw new Error("Overpass tiada data");
-        return data;
-      });
-    };
-  }));
+var TL_TIMEOUT_MS = 10000;
+var TL_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000; /* 7 hari */
+var TL_CACHE_PREFIX = "mtm-tl-v1-";
+var tlMemCache = {};
+function tlHash(str) {
+  var h = 5381, i;
+  for (i = 0; i < str.length; i++) h = ((h << 5) + h + str.charCodeAt(i)) >>> 0;
+  return h.toString(16);
 }
-function overpassQuery(query, timeoutMs) {
-  return overpassRace(query, timeoutMs).catch(function () {
-    return new Promise(function (res) { setTimeout(res, 2000); })
-      .then(function () { return overpassRace(query, timeoutMs); });
+function tlCacheKey(legs) {
+  var parts = [];
+  legs.forEach(function (leg) {
+    var g = leg.geometry || [];
+    parts.push("L" + g.length);
+    g.forEach(function (c) { parts.push(c[0].toFixed(4) + "," + c[1].toFixed(4)); });
   });
+  return TL_CACHE_PREFIX + tlHash(parts.join(";"));
+}
+function tlCacheRead(key) {
+  var hit = tlMemCache[key];
+  if (!hit) {
+    try {
+      var raw = window.localStorage.getItem(key);
+      if (raw) hit = JSON.parse(raw);
+    } catch (e) { hit = null; }
+  }
+  if (!hit || typeof hit.t !== "number" || typeof hit.total !== "number" || !Array.isArray(hit.perLeg)) return null;
+  if (Date.now() - hit.t >= TL_CACHE_TTL_MS) return null;
+  tlMemCache[key] = hit;
+  return hit;
+}
+function tlCacheWrite(key, payload) {
+  tlMemCache[key] = payload;
+  try {
+    var store = window.localStorage;
+    /* Buang entri cache lampu isyarat yang dah luput supaya stor tak penuh. */
+    var stale = [], i, k;
+    for (i = 0; i < store.length; i++) {
+      k = store.key(i);
+      if (k && k.indexOf(TL_CACHE_PREFIX) === 0 && k !== key) {
+        try {
+          var old = JSON.parse(store.getItem(k));
+          if (!old || typeof old.t !== "number" || Date.now() - old.t >= TL_CACHE_TTL_MS) stale.push(k);
+        } catch (e) { stale.push(k); }
+      }
+    }
+    stale.forEach(function (kk) { store.removeItem(kk); });
+    store.setItem(key, JSON.stringify(payload));
+  } catch (e) { /* stor tak tersedia (mod privasi dsb.) — cache ingatan sesi tetap jalan */ }
+}
+/* ONE Overpass query for the whole route: a single padded bbox covering
+   every leg, server timeout 10 s, client timeout 10 s. Sent to the
+   primary endpoint only; the fallback endpoint receives the same single
+   query only when the primary fails or times out (Overpass can return
+   HTTP 200 with an error body — that counts as failure). No chunking,
+   no parallel race, no retry wave. */
+function fetchTrafficSignalNodes(legs) {
+  var minLat = Infinity, maxLat = -Infinity, minLng = Infinity, maxLng = -Infinity, any = false;
+  legs.forEach(function (leg) {
+    (leg.geometry || []).forEach(function (c) {
+      any = true;
+      minLat = Math.min(minLat, c[1]); maxLat = Math.max(maxLat, c[1]);
+      minLng = Math.min(minLng, c[0]); maxLng = Math.max(maxLng, c[0]);
+    });
+  });
+  if (!any) return Promise.resolve([]);
+  var pad = 0.001;
+  var bbox = (minLat - pad).toFixed(6) + "," + (minLng - pad).toFixed(6) + "," +
+    (maxLat + pad).toFixed(6) + "," + (maxLng + pad).toFixed(6);
+  var query = '[out:json][timeout:10];node["highway"="traffic_signals"](' + bbox + ");out skel;";
+  function attempt(i) {
+    if (i >= OVERPASS_ENDPOINTS.length) return Promise.reject(new Error("Overpass gagal"));
+    return fetchJson(OVERPASS_ENDPOINTS[i], {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ data: query }).toString()
+    }, TL_TIMEOUT_MS).then(function (data) {
+      if (!data || data.error || !Array.isArray(data.elements)) throw new Error("Overpass tiada data");
+      return data.elements;
+    }).catch(function () { return attempt(i + 1); });
+  }
+  return attempt(0);
+}
+function countLightsNearLine(p, line) {
+  var best = Infinity, i;
+  for (i = 0; i < line.length - 1; i++) {
+    var d = pointSegDistM(p, line[i], line[i + 1]);
+    if (d < best) best = d;
+    if (best <= 35) break;
+  }
+  return best <= 35;
+}
+/* Returns { total, perLeg } or null when the single query fails/times out.
+   Cache hit (<= 7 hari) returns immediately with zero network calls. */
+function countTrafficLightsForLegs(legs) {
+  var key = tlCacheKey(legs);
+  var cached = tlCacheRead(key);
+  if (cached) return Promise.resolve({ total: cached.total, perLeg: cached.perLeg.slice() });
+  var lines = legs.map(function (leg) {
+    return (leg.geometry || []).map(function (c) { return { lat: c[1], lng: c[0] }; });
+  });
+  return fetchTrafficSignalNodes(legs).then(function (els) {
+    var seen = {}, perLeg = lines.map(function () { return 0; }), total = 0;
+    els.forEach(function (e) {
+      if (e.type !== "node" || seen[e.id] || e.lat === undefined || e.lon === undefined) return;
+      seen[e.id] = 1;
+      var p = { lat: e.lat, lng: e.lon }, li;
+      for (li = 0; li < lines.length; li++) {
+        if (lines[li].length >= 2 && countLightsNearLine(p, lines[li])) { perLeg[li]++; total++; break; }
+      }
+    });
+    tlCacheWrite(key, { t: Date.now(), total: total, perLeg: perLeg });
+    return { total: total, perLeg: perLeg };
+  }).catch(function () { return null; });
 }
 function countTrafficLights(coords) {
-  if (coords.length < 2) return Promise.resolve(0);
-  var line = coords.map(function (c) { return { lat: c[1], lng: c[0] }; });
-  var chunks = [], cur = [line[0]], acc = 0, i;
-  for (i = 1; i < line.length; i++) {
-    acc += haversineM(line[i - 1].lat, line[i - 1].lng, line[i].lat, line[i].lng);
-    cur.push(line[i]);
-    if (acc >= 2500) { chunks.push(cur); cur = [line[i]]; acc = 0; }
-  }
-  if (cur.length > 1 || chunks.length === 0) chunks.push(cur);
-  return Promise.all(chunks.map(function (chunk) {
-    var minLat = Infinity, maxLat = -Infinity, minLng = Infinity, maxLng = -Infinity, j;
-    for (j = 0; j < chunk.length; j++) {
-      minLat = Math.min(minLat, chunk[j].lat); maxLat = Math.max(maxLat, chunk[j].lat);
-      minLng = Math.min(minLng, chunk[j].lng); maxLng = Math.max(maxLng, chunk[j].lng);
-    }
-    var pad = 0.0008;
-    var bbox = (minLat - pad).toFixed(6) + "," + (minLng - pad).toFixed(6) + "," +
-      (maxLat + pad).toFixed(6) + "," + (maxLng + pad).toFixed(6);
-    var query = '[out:json][timeout:20];node["highway"="traffic_signals"](' + bbox + ");out;";
-    return overpassQuery(query, 20000).then(function (data) { return data.elements; });
-  })).then(function (lists) {
-    var seen = {}, total = 0;
-    lists.forEach(function (els) {
-      els.forEach(function (e) {
-        if (e.type !== "node" || seen[e.id] || e.lat === undefined || e.lon === undefined) return;
-        seen[e.id] = 1;
-        var p = { lat: e.lat, lng: e.lon }, best = Infinity, i;
-        for (i = 0; i < line.length - 1; i++) {
-          var d = pointSegDistM(p, line[i], line[i + 1]);
-          if (d < best) best = d;
-          if (best <= 35) break;
-        }
-        if (best <= 35) total++;
-      });
-    });
-    return total;
-  }).catch(function () { return null; });
+  return countTrafficLightsForLegs([{ geometry: coords }]).then(function (r) { return r ? r.total : null; });
 }
 
 /* ================= Plan route orchestration ================= */
@@ -1587,11 +1645,16 @@ function planRoute(opts) {
       state.nav.lastMapPos = null;
       renderAll();
     }
-    Promise.all(legs.map(function (leg) {
-      return countTrafficLights(leg.geometry).then(function (n) { leg.trafficLights = n; });
-    })).then(function () {
-      var allKnown = legs.every(function (l) { return l.trafficLights !== null; });
-      result.totalTrafficLights = allKnown ? legs.reduce(function (a, l) { return a + (l.trafficLights || 0); }, 0) : null;
+    /* Satu query Overpass sahaja untuk seluruh laluan (atau terus dari
+       cache 7 hari) — kiraan per-leg & jumlah diisi sekali gus. */
+    countTrafficLightsForLegs(legs).then(function (res) {
+      if (res) {
+        legs.forEach(function (leg, i) { leg.trafficLights = res.perLeg[i]; });
+        result.totalTrafficLights = res.total;
+      } else {
+        legs.forEach(function (leg) { leg.trafficLights = null; });
+        result.totalTrafficLights = null;
+      }
       result.lightsPending = false;
       renderSheet();
     });
