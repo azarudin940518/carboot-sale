@@ -592,6 +592,86 @@
       .jp-lane .jp-lane-tag { font-size: 10px; font-weight: 900; letter-spacing: .04em; }
       .jp-lane-note { margin: 10px 0 0; font-size: 13px; font-weight: 500; color: #d7e9ff; }
 
+      /* ---------- Detailed Intersection View (split view) ----------
+         Bila simpang seterusnya dalam 300 m semasa Navigasi Live (atau
+         semasa pratonton Panduan Simpang), skrin jadi SPLIT: panel
+         detail simpang di satu sisi — gambarajah zoom simpang dengan
+         jalan, garisan lorong, bangunan sekeliling, laluan hijau dan
+         lorong betul menyala — dan peta utama overview di sisi lain
+         dengan route hijau + pin destinasi merah. Atas panel: jarak ke
+         simpang yang berkurang live, tanda had laju, masa & jarak
+         tinggal. Lepas simpang dilalui, paparan kembali ke peta biasa. */
+      .intersection-view {
+        position: absolute; z-index: 19; color: #fff;
+        background: linear-gradient(180deg, #0b2545, #0e2c50);
+        display: flex; flex-direction: column; overflow-y: auto;
+        box-shadow: 0 18px 50px rgba(11,37,69,.45);
+        animation: junction-in .28s ease;
+      }
+      @media (prefers-reduced-motion: reduce) { .intersection-view { animation: none; } }
+      #map-wrap { transition: top .3s ease, left .3s ease; }
+      .app.split-active .top-float { display: none; }
+      @media (max-width: 1023px) {
+        .intersection-view { top: 0; left: 0; right: 0; height: 58dvh; border-radius: 0 0 20px 20px; }
+        .app.split-active #map-wrap { top: 58dvh; }
+      }
+      @media (min-width: 1024px) {
+        .intersection-view { top: 0; left: 0; bottom: 0; width: 57%; }
+        .app.split-active #map-wrap { left: 57%; }
+        .app.split-active .sheet { display: none; }
+      }
+      .iv-head { display: flex; align-items: center; gap: 8px; padding: calc(env(safe-area-inset-top, 0px) + 12px) 14px 0; }
+      .iv-badge {
+        font-size: 11px; font-weight: 900; letter-spacing: .09em; text-transform: uppercase;
+        background: var(--petal-green); color: #062b14; border-radius: 999px; padding: 5px 10px; white-space: nowrap;
+      }
+      .iv-mode { flex: 1; min-width: 0; font-size: 12px; font-weight: 700; color: #8ecbff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .iv-close {
+        width: 32px; height: 32px; flex-shrink: 0; border-radius: 999px;
+        background: rgba(255,255,255,.12); color: #fff;
+        display: flex; align-items: center; justify-content: center;
+      }
+      .iv-info { display: flex; gap: 12px; align-items: center; padding: 10px 14px 0; }
+      .iv-dist { flex: 1; min-width: 0; }
+      .iv-dist-v { margin: 0; font-family: "Roboto Condensed", "Roboto", sans-serif; font-size: 46px; font-weight: 700; line-height: 1; }
+      .iv-dist-v .unit { font-size: 20px; font-weight: 500; color: #8ecbff; }
+      .iv-dist-l { margin: 3px 0 0; font-size: 12px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: #a8dab5; }
+      .iv-dist-l.now { color: var(--petal-green); }
+      .iv-remain { display: flex; flex-direction: column; gap: 6px; flex-shrink: 0; }
+      .iv-chip { background: rgba(255,255,255,.09); border-radius: 10px; padding: 5px 10px; display: flex; gap: 8px; align-items: baseline; }
+      .iv-chip b { font-size: 15px; font-weight: 800; white-space: nowrap; }
+      .iv-chip span { font-size: 10px; font-weight: 600; color: rgba(255,255,255,.7); white-space: nowrap; }
+      .iv-speed { display: flex; flex-direction: column; align-items: center; gap: 4px; flex-shrink: 0; }
+      .iv-speed-sign {
+        width: 52px; height: 52px; border-radius: 999px; background: #fff; color: #202124;
+        border: 6px solid #d93025; display: flex; align-items: center; justify-content: center;
+        font-size: 20px; font-weight: 900; line-height: 1;
+      }
+      .iv-speed-l { font-size: 9px; font-weight: 600; text-align: center; color: rgba(255,255,255,.75); line-height: 1.3; }
+      .iv-progress { margin: 10px 14px 0; height: 6px; border-radius: 999px; background: rgba(255,255,255,.18); overflow: hidden; flex-shrink: 0; }
+      .iv-progress span { display: block; height: 100%; border-radius: 999px; background: var(--petal-green); transition: width .5s ease; }
+      .iv-diagram { flex: 1; min-height: 190px; margin: 10px 14px 0; border-radius: 16px; overflow: hidden; background: #dde5ec; }
+      .iv-diagram svg { width: 100%; height: 100%; }
+      .iv-road { display: flex; gap: 12px; align-items: center; padding: 12px 14px 0; }
+      .iv-arrow {
+        width: 52px; height: 52px; flex-shrink: 0; border-radius: 14px;
+        background: var(--petal-green); color: #062b14;
+        display: flex; align-items: center; justify-content: center;
+        box-shadow: 0 6px 18px rgba(0,200,83,.4);
+      }
+      .iv-road-text { flex: 1; min-width: 0; }
+      .iv-road-name { margin: 0; font-size: 18px; font-weight: 800; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .iv-road-inst { margin: 2px 0 0; font-size: 13px; color: rgba(255,255,255,.78); line-height: 1.4; }
+      .intersection-view .jp-lanes { margin: 12px 14px 0; }
+      .iv-end { margin: 12px 14px 14px; width: calc(100% - 28px); flex-shrink: 0; }
+      .iv-nav { display: flex; align-items: center; gap: 8px; padding: 12px 14px 14px; flex-shrink: 0; }
+      .iv-nav button {
+        flex: 1; height: 42px; border-radius: 999px; background: rgba(255,255,255,.12); color: #fff;
+        font-size: 14px; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 4px;
+      }
+      .iv-nav button:disabled { opacity: .4; }
+      .iv-nav span { font-size: 12px; font-weight: 700; color: rgba(255,255,255,.7); white-space: nowrap; }
+
       .hidden { display: none !important; }
 
       @media (min-width: 1024px) {
@@ -628,6 +708,8 @@
       <div class="top-float">
         <div class="top-inner" id="top-inner"></div>
       </div>
+
+      <div class="intersection-view hidden" id="intersection-view" aria-live="polite" aria-label="Paparan detail simpang"></div>
 
       <div class="summary-chip" id="summary-chip"></div>
 
@@ -771,6 +853,9 @@ var state = {
   routeStartedAt: 0,
   guideIdx: null,
   laneDismissedFor: null,
+  splitDismissedFor: null,
+  splitGuideDismissedFor: null,
+  splitActive: false,
   showSignals: true,
   layersOpen: false,
   junctionDismissedFor: null,
@@ -829,6 +914,7 @@ function clearRoute() {
   state.routeResult = null; state.avoidRouteResult = null; state.routeMode = "fastest"; state.routeError = null;
   state.guideIdx = null; state.expandedLeg = null; state.laneDismissedFor = null;
   state.junctionDismissedFor = null;
+  state.splitDismissedFor = null; state.splitGuideDismissedFor = null;
   state.viewOverride = null;
 }
 function activeEngineLabel() {
@@ -1096,6 +1182,175 @@ function junctionPopupHtml(step, distM, rangeM, closeAct) {
       '<p class="jp-lane-note">' + esc(hint.label) + "</p></div>";
   }
   return h + "</div>";
+}
+
+/* ================= Detailed Intersection View (split view) =================
+   Pencetus: Navigasi Live bila simpang seterusnya <= 300 m — skrin jadi
+   split (panel detail simpang + peta overview route hijau), dan kembali
+   ke peta biasa sebaik langkah simpang mara (simpang dilalui). Panduan
+   Simpang manual turut memaparkan split yang sama sebagai pratonton
+   bila pengguna memilih langkah belokan, supaya view ini boleh disemak
+   tanpa GPS. Had laju dipaparkan sebagai anggaran ikut jenis jalan
+   (bandar 50 km/j seperti contoh Petal Maps; lebuh raya 90 km/j). */
+function speedLimitFor(step) {
+  var n = ((step && step.roadName) || "") + " " + ((step && step.instruction) || "");
+  if (/lebuhraya|expressway|highway/i.test(n)) return 90;
+  return 50;
+}
+function splitInfo() {
+  if (state.nav && !state.nav.arrived) {
+    var fs = flatSteps();
+    if (!fs.length) return null;
+    var step = fs[Math.min(state.nav.stepIdx, fs.length - 1)];
+    if (!step || step.direction === "tiba" || step.direction === "mula") return null;
+    if (!laneHintFor(step.direction)) return null;
+    if (!state.nav.lastFix) return null;
+    var d = haversineM(state.nav.lastFix.lat, state.nav.lastFix.lng, step.lat, step.lng);
+    if (d > 300) return null;
+    if (state.splitDismissedFor === state.nav.stepIdx) return null;
+    return { mode: "live", step: step, distM: d, remainingM: state.nav.remainingM, remainingMin: state.nav.remainingMin };
+  }
+  if (state.guideIdx !== null) {
+    var gs = guideStep();
+    if (!gs || gs.direction === "tiba" || gs.direction === "mula") return null;
+    if (!laneHintFor(gs.direction)) return null;
+    if (state.splitGuideDismissedFor === state.guideIdx) return null;
+    var all = flatSteps(), idx = state.guideIdx, distTo = 0, rem = 0, i;
+    for (i = 0; i < idx && i < all.length; i++) distTo += all[i].distanceM || 0;
+    rem = distTo;
+    for (i = idx; i < all.length; i++) rem += all[i].distanceM || 0;
+    var r = currentRoute(), rmin = null;
+    if (r && r.totalDistanceKm > 0) rmin = Math.max(1, Math.round(r.totalDurationMin * (rem / (r.totalDistanceKm * 1000))));
+    return { mode: "guide", step: gs, distM: distTo, remainingM: rem, remainingMin: rmin };
+  }
+  return null;
+}
+function isSplitActive() { return !!splitInfo(); }
+/* Gambarajah zoom simpang: jalan asfalt bersilang dengan garisan
+   lorong putus-putus, lintasan pejalan kaki, bangunan sekeliling di
+   empat penjuru, lampu isyarat mini, laluan route hijau mengikut arah
+   belokan, anak panah lorong atas jalan, dan titik biru pengguna yang
+   menghampiri garisan henti mengikut jarak sebenar ke simpang. */
+function junctionDiagramSvg(step, hint, distM) {
+  var dir = step.direction, i;
+  var activeIdx = 0;
+  for (i = 0; i < hint.lanes.length; i++) if (hint.lanes[i].active) activeIdx = i;
+  var laneCx = [170, 210, 250];
+  var cx = laneCx[activeIdx] || 210;
+  var exit = { x: 210, y: -6 }, mid = { x: 210, y: 140 };
+  if (dir === "kiri" || dir === "tajam-kiri") { exit = { x: -6, y: 140 }; mid = { x: 152, y: 140 }; }
+  else if (dir === "kanan" || dir === "tajam-kanan") { exit = { x: 406, y: 140 }; mid = { x: 268, y: 140 }; }
+  else if (dir === "sedikit-kiri") { exit = { x: 128, y: -6 }; mid = { x: 192, y: 140 }; }
+  else if (dir === "sedikit-kanan") { exit = { x: 292, y: -6 }; mid = { x: 228, y: 140 }; }
+  else if (dir === "bulatan") { exit = { x: 406, y: 140 }; mid = { x: 262, y: 132 }; }
+  else if (dir === "uturn") { exit = { x: 170, y: 348 }; mid = { x: 176, y: 140 }; }
+  var routePath;
+  if (dir === "uturn") {
+    routePath = "M " + cx + " 348 L " + cx + " 170 Q " + cx + " 138 194 140 Q 168 143 170 178 L 170 348";
+  } else if (dir === "bulatan") {
+    routePath = "M " + cx + " 348 L " + cx + " 192 Q " + cx + " 150 226 141 Q 268 132 302 140 L 406 140";
+  } else {
+    routePath = "M " + cx + " 348 L " + cx + " 174 Q " + cx + " 140 " + mid.x + " " + mid.y + " L " + exit.x + " " + exit.y;
+  }
+  var prog = distM === null || distM === undefined ? 0 : Math.max(0, Math.min(1, 1 - Math.min(distM, 300) / 300));
+  var dotY = Math.round(334 - prog * 104);
+  function building(x, y, w, h, tone) {
+    var s = '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" rx="5" fill="' + tone + '"/>';
+    var wx, wy;
+    for (wy = y + 9; wy + 6 < y + h; wy += 15) {
+      for (wx = x + 9; wx + 7 < x + w; wx += 16) {
+        s += '<rect x="' + wx + '" y="' + wy + '" width="7" height="6" rx="1" fill="rgba(255,255,255,.55)"/>';
+      }
+    }
+    return s;
+  }
+  var zebra = "", zx;
+  for (zx = 157; zx <= 252; zx += 16) zebra += '<rect x="' + zx + '" y="202" width="9" height="13" rx="1.5" fill="rgba(255,255,255,.85)"/>';
+  var laneArrows = hint.lanes.map(function (lane, li) {
+    return '<g transform="translate(' + (laneCx[li] - 13) + ',288)" color="' + (lane.active ? "#7dffb0" : "#ffffff") + '" opacity="' + (lane.active ? "1" : ".75") + '">' + dirIcon(lane.dir, 26) + "</g>";
+  }).join("");
+  return '<svg viewBox="0 0 400 340" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Gambarajah zoom simpang: ' + esc(step.instruction) + '">' +
+    '<defs><marker id="iv-arrow" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="2.6" markerHeight="2.6" orient="auto-start-reverse"><path d="M 0 1 L 9 5 L 0 9 z" fill="#00c853"/></marker></defs>' +
+    '<rect width="400" height="340" fill="#dde5ec"/>' +
+    building(16, 14, 112, 58, "#b9c6d6") + building(288, 14, 96, 58, "#aebdd2") +
+    building(16, 208, 112, 116, "#c2cedd") + building(288, 208, 96, 116, "#b9c6d6") +
+    '<circle cx="34" cy="300" r="13" fill="#8fce9b"/><circle cx="366" cy="302" r="15" fill="#8fce9b"/><circle cx="348" cy="282" r="9" fill="#a5d8ae"/>' +
+    '<rect x="0" y="90" width="400" height="100" fill="#43464a"/>' +
+    '<rect x="150" y="0" width="120" height="340" fill="#43464a"/>' +
+    '<line x1="2" y1="140" x2="144" y2="140" stroke="#ffd54f" stroke-width="3" stroke-dasharray="14 12"/>' +
+    '<line x1="276" y1="140" x2="398" y2="140" stroke="#ffd54f" stroke-width="3" stroke-dasharray="14 12"/>' +
+    '<line x1="190" y1="4" x2="190" y2="84" stroke="#ffffff" stroke-width="2.5" stroke-dasharray="10 9" opacity=".8"/>' +
+    '<line x1="230" y1="4" x2="230" y2="84" stroke="#ffffff" stroke-width="2.5" stroke-dasharray="10 9" opacity=".8"/>' +
+    '<line x1="190" y1="222" x2="190" y2="338" stroke="#ffffff" stroke-width="2.5" stroke-dasharray="10 9" opacity=".8"/>' +
+    '<line x1="230" y1="222" x2="230" y2="338" stroke="#ffffff" stroke-width="2.5" stroke-dasharray="10 9" opacity=".8"/>' +
+    '<rect x="150" y="193" width="120" height="4.5" fill="#ffffff" opacity=".92"/>' + zebra +
+    laneArrows +
+    '<path d="' + routePath + '" fill="none" stroke="#00c853" stroke-width="13" stroke-linecap="round" stroke-linejoin="round" opacity=".95" marker-end="url(#iv-arrow)"/>' +
+    '<g transform="translate(279,197)"><rect width="11" height="28" rx="3.5" fill="#14202f"/><circle cx="5.5" cy="6.5" r="2.7" fill="#ff5147"/><circle cx="5.5" cy="14" r="2.7" fill="#ffb020"/><circle cx="5.5" cy="21.5" r="2.7" fill="#2fd67c"/></g>' +
+    '<g><circle cx="210" cy="26" r="12" fill="rgba(255,255,255,.92)"/><text x="210" y="30.5" text-anchor="middle" font-family="Roboto,sans-serif" font-size="11" font-weight="900" fill="#202124">U</text></g>' +
+    (step.roadName ? '<text x="12" y="80" font-family="Roboto,sans-serif" font-size="12" font-weight="700" fill="#5f6368">' + esc(step.roadName) + "</text>" : "") +
+    '<circle cx="' + cx + '" cy="' + dotY + '" r="17" fill="rgba(26,115,232,.25)"/>' +
+    '<circle cx="' + cx + '" cy="' + dotY + '" r="9.5" fill="#1a73e8" stroke="#ffffff" stroke-width="3"/>' +
+  "</svg>";
+}
+function intersectionHtml(info) {
+  var step = info.step, hint = laneHintFor(step.direction);
+  var limit = speedLimitFor(step);
+  var parts = fmtDist(info.distM).split(" ");
+  var pct = Math.max(4, Math.min(100, Math.round((1 - Math.min(info.distM, 300) / 300) * 100)));
+  var live = info.mode === "live";
+  var h = '<div class="iv-head"><span class="iv-badge">View Simpang Detail</span>' +
+    '<span class="iv-mode">' + (live ? "Navigasi Live" : "Pratonton Panduan Simpang") + "</span>" +
+    '<button type="button" class="iv-close" data-act="' + (live ? "split-close" : "split-close-guide") + '" aria-label="Tutup view simpang detail">' + ic(P.x, 16) + "</button></div>" +
+    '<div class="iv-info">' +
+      '<div class="iv-dist"><p class="iv-dist-v">' + esc(parts[0]) + (parts[1] ? ' <span class="unit">' + esc(parts[1]) + "</span>" : "") + "</p>" +
+      '<p class="iv-dist-l' + (live && info.distM <= 40 ? " now" : "") + '">' + (live && info.distM <= 40 ? "Belok sekarang" : "ke simpang") + "</p></div>" +
+      '<div class="iv-remain">' +
+        '<div class="iv-chip"><b>' + (info.remainingMin === null || info.remainingMin === undefined ? "—" : fmtDur(info.remainingMin)) + '</b><span>Masa tinggal</span></div>' +
+        '<div class="iv-chip"><b>' + (info.remainingM === null || info.remainingM === undefined ? "—" : fmtDist(info.remainingM)) + '</b><span>Jarak tinggal</span></div>' +
+      "</div>" +
+      '<div class="iv-speed"><span class="iv-speed-sign" aria-label="Had laju anggaran ' + limit + ' kilometer sejam">' + limit + '</span><span class="iv-speed-l">Had laju<br>anggaran km/j</span></div>' +
+    "</div>" +
+    '<div class="iv-progress" aria-hidden="true"><span style="width:' + pct + '%"></span></div>' +
+    '<div class="iv-diagram">' + junctionDiagramSvg(step, hint, info.distM) + "</div>" +
+    '<div class="iv-road"><span class="iv-arrow">' + dirIcon(step.direction, 34) + '</span>' +
+      '<div class="iv-road-text"><p class="iv-road-name">' + esc(step.roadName || step.instruction) + '</p>' +
+      '<p class="iv-road-inst">' + esc(step.instruction) + "</p></div></div>";
+  if (hint) {
+    h += '<div class="jp-lanes"><p class="jp-lanes-label">Panduan lorong — ambil lorong hijau</p>' +
+      '<div class="jp-lane-row">' + hint.lanes.map(function (lane) {
+        return '<div class="jp-lane' + (lane.active ? " active" : "") + '">' + dirIcon(lane.dir, lane.active ? 36 : 26) +
+          (lane.active ? '<span class="jp-lane-tag">LORONG BETUL</span>' : "") + "</div>";
+      }).join("") + "</div>" +
+      '<p class="jp-lane-note">' + esc(hint.label) + "</p></div>";
+  }
+  if (live) {
+    h += '<button type="button" class="nav-end-btn-lg iv-end" data-act="nav-end">' + ic(P.x, 19) + " Tamat Navigasi</button>";
+  } else {
+    var fs = flatSteps();
+    h += '<div class="iv-nav">' +
+      '<button type="button" data-act="guide-prev" ' + (state.guideIdx === 0 ? "disabled" : "") + '>' + ic(P.chevL, 18) + " Sebelum</button>" +
+      "<span>" + (state.guideIdx + 1) + " / " + fs.length + "</span>" +
+      '<button type="button" data-act="guide-next" ' + (state.guideIdx >= fs.length - 1 ? "disabled" : "") + '>Seterusnya ' + ic(P.chevR, 18) + "</button></div>";
+  }
+  return h;
+}
+function renderIntersection() {
+  var host = document.getElementById("intersection-view");
+  var app = document.querySelector(".app");
+  if (!host || !app) return;
+  var info = splitInfo();
+  if (!info) {
+    host.classList.add("hidden");
+    host.innerHTML = "";
+    app.classList.remove("split-active");
+    state.splitActive = false;
+    return;
+  }
+  host.innerHTML = intersectionHtml(info);
+  host.classList.remove("hidden");
+  app.classList.add("split-active");
+  state.splitActive = true;
 }
 
 /* ================= Network helpers ================= */
@@ -1965,7 +2220,10 @@ function routeOverlay() {
     data: { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: coords } },
     layers: [
       { id: "route-casing", type: "line", source: "route", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#ffffff", "line-width": 9, "line-opacity": 0.9 } },
-      { id: "route-line", type: "line", source: "route", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#1a73e8", "line-width": 5, "line-opacity": 1 } }
+      /* Dalam Detailed Intersection View, peta kanan ialah OVERVIEW:
+         route jadi hijau seperti video Petal Maps; di luar split,
+         route kekal biru gaya Google Maps. */
+      { id: "route-line", type: "line", source: "route", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": isSplitActive() ? "#00b248" : "#1a73e8", "line-width": isSplitActive() ? 6 : 5, "line-opacity": 1 } }
     ]
   }];
 }
@@ -2260,19 +2518,27 @@ function renderMap() {
   var followRender = cameraFollowNext; cameraFollowNext = false;
   var view;
   if (state.nav && state.myLoc) {
-    var nfs = flatSteps();
-    var nstep = nfs.length ? nfs[Math.min(state.nav.stepIdx, nfs.length - 1)] : null;
-    /* Zoom automatik ke simpang (gaya Petal Maps): bila pop-up simpang
-       muncul (<= 300 m), kamera zum masuk ke aras 18 tertumpu pada
-       kedudukan pengguna menghampiri simpang; lebih dekat (<= 120 m)
-       zum lebih rapat pada aras 19. */
-    var distTurn = nstep && state.nav.lastFix
-      ? haversineM(state.nav.lastFix.lat, state.nav.lastFix.lng, nstep.lat, nstep.lng) : Infinity;
-    view = { center: { lat: state.myLoc.lat, lng: state.myLoc.lng }, zoom: distTurn <= 120 ? 19 : (distTurn <= 300 ? 18 : 17) };
+    if (isSplitActive()) {
+      /* Split view aktif: panel kiri pegang zoom detail simpang, jadi
+         peta kanan kekal OVERVIEW seluruh laluan (route hijau, pin
+         destinasi merah) supaya pengguna nampak kedudukan keseluruhan. */
+      view = fitView(list);
+    } else {
+      var nfs = flatSteps();
+      var nstep = nfs.length ? nfs[Math.min(state.nav.stepIdx, nfs.length - 1)] : null;
+      /* Zoom automatik ke simpang (gaya Petal Maps): bila pop-up simpang
+         muncul (<= 300 m), kamera zum masuk ke aras 18 tertumpu pada
+         kedudukan pengguna menghampiri simpang; lebih dekat (<= 120 m)
+         zum lebih rapat pada aras 19. */
+      var distTurn = nstep && state.nav.lastFix
+        ? haversineM(state.nav.lastFix.lat, state.nav.lastFix.lng, nstep.lat, nstep.lng) : Infinity;
+      view = { center: { lat: state.myLoc.lat, lng: state.myLoc.lng }, zoom: distTurn <= 120 ? 19 : (distTurn <= 300 ? 18 : 17) };
+    }
   } else if (state.guideIdx !== null && gs) {
-    /* Panduan simpang manual: peta zum automatik rapat ke simpang
-       yang dipilih, seiring pop-up simpang besar di atas. */
-    view = { center: { lat: gs.lat, lng: gs.lng }, zoom: 18 };
+    /* Panduan simpang manual: dalam split view peta jadi overview
+       laluan; di luar split, peta zum automatik rapat ke simpang yang
+       dipilih, seiring pop-up simpang besar di atas. */
+    view = isSplitActive() ? fitView(list) : { center: { lat: gs.lat, lng: gs.lng }, zoom: 18 };
   } else if (followRender && state.follow && state.myLoc) {
     /* Render yang dicetuskan oleh fix GPS dalam mod ikut: peta kekal
        tertumpu pada titik biru pengguna, seperti peta biasa. */
@@ -2299,7 +2565,7 @@ function renderMap() {
           return '<div aria-hidden="true" style="width:18px;height:18px;border-radius:9999px;background:#1a73e8;border:3px solid #fff;box-shadow:0 0 0 7px rgba(26,115,232,.25),0 2px 8px rgba(15,27,45,.35)"></div>';
         }
         return '<div style="display:flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:9999px;background:' +
-          (selected ? "#e8443a" : "#1a73e8") +
+          ((selected || (isSplitActive() && list.length > 1 && index === list.length - 1)) ? "#e8443a" : "#1a73e8") +
           ";color:#fff;font:500 14px Roboto,sans-serif;border:2.5px solid #fff;box-shadow:0 2px 8px rgba(15,27,45,.35)\">" + (index + 1) + "</div>";
       },
       onSelectPlace: function (idx) {
@@ -2336,7 +2602,9 @@ function renderTop() {
   var fs = flatSteps();
   if (state.guideIdx !== null && gs) {
     var hint = laneHintFor(gs.direction);
-    var showLane = hint && state.laneDismissedFor !== state.guideIdx;
+    /* Bila split view aktif, panel detail simpang menggantikan pop-up
+       ini (kedua-duanya tunjuk lorong yang sama — elak paparan berganda). */
+    var showLane = hint && state.laneDismissedFor !== state.guideIdx && !isSplitActive();
     var h = '<div class="guide-card">' +
       '<div class="guide-main">' +
         '<span class="guide-icon">' + dirIcon(gs.direction, 32) + "</span>" +
@@ -2731,6 +2999,7 @@ function startNav() {
     return;
   }
   state.guideIdx = null;
+  state.splitDismissedFor = null;
   state.nav = {
     stepIdx: navFirstStepIdx(), watchId: null, offRouteStreak: 0,
     rerouting: false, arrived: false, msg: "Menunggu isyarat GPS…",
@@ -2774,7 +3043,7 @@ function navOnPosition(pos) {
   if (!nav.rerouting) nav.msg = null;
 
   var fs = flatSteps();
-  if (!fs.length) { renderTop(); renderSheet(); renderGps(); return; }
+  if (!fs.length) { renderTop(); renderIntersection(); renderSheet(); renderGps(); return; }
   if (nav.stepIdx >= fs.length) nav.stepIdx = fs.length - 1;
   var step = fs[nav.stepIdx];
   var advanced = 0;
@@ -2805,8 +3074,12 @@ function navOnPosition(pos) {
     nav.offRouteStreak = off > 60 ? nav.offRouteStreak + 1 : 0;
     if (nav.offRouteStreak >= 3) { navReroute(); return; }
   }
-  renderTop(); renderSheet(); renderGps();
-  var needMap = !nav.lastMapPos || haversineM(nav.lastMapPos.lat, nav.lastMapPos.lng, lat, lng) >= 12 || advanced > 0;
+  /* Kemaskini split view dengan jarak live baharu; bila split baru
+     aktif atau baru tamat (simpang dilalui), peta mesti dilukis semula
+     untuk bertukar antara overview hijau dan ikut-GPS biasa. */
+  var splitBefore = !!state.splitActive;
+  renderTop(); renderIntersection(); renderSheet(); renderGps();
+  var needMap = !nav.lastMapPos || haversineM(nav.lastMapPos.lat, nav.lastMapPos.lng, lat, lng) >= 12 || advanced > 0 || !!state.splitActive !== splitBefore;
   if (needMap) { nav.lastMapPos = { lat: lat, lng: lng }; renderMap(); }
 }
 function navReroute() {
@@ -2856,7 +3129,9 @@ function navHudHtml() {
      semula untuk simpang berikutnya. */
   if (!nav.arrived && step && nav.lastFix && step.direction !== "tiba") {
     var d2 = haversineM(nav.lastFix.lat, nav.lastFix.lng, step.lat, step.lng);
-    if (d2 <= 300 && state.junctionDismissedFor !== nav.stepIdx) {
+    /* Split view diutamakan; pop-up simpang jadi sandaran bila pengguna
+       menutup split view untuk langkah ini. */
+    if (d2 <= 300 && state.junctionDismissedFor !== nav.stepIdx && !isSplitActive()) {
       h += junctionPopupHtml(step, d2, 300, "junction-close");
     }
   }
@@ -3267,6 +3542,14 @@ document.addEventListener("click", function (e) {
       if (state.nav) state.junctionDismissedFor = state.nav.stepIdx;
       renderTop();
       break;
+    case "split-close":
+      if (state.nav) state.splitDismissedFor = state.nav.stepIdx;
+      renderAll();
+      break;
+    case "split-close-guide":
+      state.splitGuideDismissedFor = state.guideIdx;
+      renderAll();
+      break;
     case "view-3d":
       if (!state.view3d) {
         state.view3d = true;
@@ -3353,25 +3636,25 @@ document.addEventListener("click", function (e) {
       renderSheet();
       break;
     case "step-guide":
-      state.guideIdx = idx; state.laneDismissedFor = null;
-      renderTop(); renderMap(); renderSummaryChip();
+      state.guideIdx = idx; state.laneDismissedFor = null; state.splitGuideDismissedFor = null;
+      renderTop(); renderIntersection(); renderMap(); renderSummaryChip();
       break;
     case "guide-start":
-      state.guideIdx = 0; state.laneDismissedFor = null;
-      renderTop(); renderMap(); renderSummaryChip();
+      state.guideIdx = 0; state.laneDismissedFor = null; state.splitGuideDismissedFor = null;
+      renderTop(); renderIntersection(); renderMap(); renderSummaryChip();
       break;
     case "guide-end":
       state.guideIdx = null;
-      renderTop(); renderMap(); renderSummaryChip();
+      renderTop(); renderIntersection(); renderMap(); renderSummaryChip();
       break;
     case "guide-prev":
       state.guideIdx = Math.max(0, (state.guideIdx || 0) - 1);
-      renderTop(); renderMap();
+      renderTop(); renderIntersection(); renderMap();
       break;
     case "guide-next": {
       var fs = flatSteps();
       state.guideIdx = Math.min(fs.length - 1, (state.guideIdx || 0) + 1);
-      renderTop(); renderMap();
+      renderTop(); renderIntersection(); renderMap();
       break;
     }
     case "lane-close":
@@ -3424,6 +3707,7 @@ function renderAll() {
   var appEl = document.querySelector(".app");
   if (appEl) appEl.classList.toggle("nav-active", !!state.nav);
   renderTop();
+  renderIntersection();
   renderSheet();
   renderMap();
   renderGps();
