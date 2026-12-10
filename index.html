@@ -54,7 +54,7 @@
 
       .app { position: relative; height: 100dvh; overflow: hidden; --sheet-h: 56dvh; }
       .app.sheet-collapsed { --sheet-h: 148px; }
-      .app.dragging .sheet, .app.dragging .gps-btn, .app.dragging .gps-toast, .app.dragging .view-toggle { transition: none !important; }
+      .app.dragging .sheet, .app.dragging .gps-btn, .app.dragging .gps-toast, .app.dragging .view-toggle, .app.dragging .follow-btn { transition: none !important; }
       #map-wrap { position: absolute; inset: 0; }
       #map { position: absolute; inset: 0; width: 100%; height: 100%; }
       #map-fallback { position: absolute; inset: 0; background: #dceefb; display: none; }
@@ -220,6 +220,16 @@
       }
       .gps-btn.active { background: var(--accent); color: var(--on-accent); }
       .gps-btn:disabled { opacity: .55; }
+
+      /* ---------- Butang Ikut saya (sambung ikut lokasi) ---------- */
+      .follow-btn {
+        position: absolute; right: 12px; bottom: calc(var(--sheet-h) + 138px); z-index: 17;
+        display: flex; align-items: center; gap: 8px;
+        background: var(--accent); color: var(--on-accent);
+        border-radius: 999px; padding: 12px 18px; font-size: 15px; font-weight: 800;
+        box-shadow: 0 12px 30px rgba(27,127,224,.45);
+        transition: bottom .3s ease;
+      }
 
       /* ---------- Tukar pandangan 2D / 3D ---------- */
       .view-toggle {
@@ -472,6 +482,7 @@
         .sheet-handle { display: none; }
         .gps-btn { right: 20px; bottom: 84px; }
         .view-toggle { right: 20px; bottom: 148px; }
+        .follow-btn { right: 20px; bottom: 238px; }
         .gps-toast { left: auto; right: 20px; bottom: 148px; max-width: 320px; }
         #map-fallback p { bottom: 24px; }
         .summary-chip.show { display: flex; }
@@ -503,6 +514,10 @@
       </div>
       <button type="button" class="gps-btn" id="gps-btn" data-act="gps" aria-label="Lokasi saya (GPS)">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="2" x2="5" y1="12" y2="12"/><line x1="19" x2="22" y1="12" y2="12"/><line x1="12" x2="12" y1="2" y2="5"/><line x1="12" x2="12" y1="19" y2="22"/><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="3"/></svg>
+      </button>
+      <button type="button" class="follow-btn hidden" id="follow-btn" data-act="follow" aria-label="Ikut saya — peta ikut lokasi saya semula">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>
+        Ikut saya
       </button>
 
       <div class="sheet">
@@ -644,6 +659,12 @@ var state = {
   confirmDeleteId: null,
   mapFailed: false,
   myLoc: null,
+  follow: true,
+  heading: null,
+  followZoom: 16,
+  liveLastFix: null,
+  liveLastMapPos: null,
+  liveLastHeading: null,
   viewOverride: null,
   gpsBusy: false,
   gpsMsg: null,
@@ -1716,6 +1737,9 @@ function planRoute(opts) {
         result.signalPoints = [];
       }
       result.lightsPending = false;
+      /* Jika pengguna sedang bergerak dalam mod ikut, render latar ini
+         tidak patut menarik peta kembali ke paparan keseluruhan laluan. */
+      if (state.follow && state.myLoc && !state.nav && state.guideIdx === null) cameraFollowNext = true;
       renderAll();
     });
   }).catch(function () {
@@ -1883,7 +1907,10 @@ function ensureBuildings(center) {
     buildingsLoadingKey = null;
     state.buildings = buildingsToGeoJson(els);
     state.buildingsKey = key;
-    if (state.view3d) renderMap();
+    if (state.view3d) {
+      if (state.follow && state.myLoc && !state.nav && state.guideIdx === null) cameraFollowNext = true;
+      renderMap();
+    }
   }).catch(function () {
     buildingsLoadingKey = null;
     state.buildingsFailKey = key;
@@ -1905,6 +1932,7 @@ function ensureBuildings(center) {
 var cameraSeq = 0;
 var cameraZoomInNext = false;
 var cameraFlattenNext = false;
+var cameraFollowNext = false;
 function isMapLike(o) {
   return !!o && typeof o === "object" &&
     typeof o.easeTo === "function" && typeof o.setPitch === "function" &&
@@ -1959,12 +1987,12 @@ function findMapInstance() {
   } catch (e) {}
   return null;
 }
-function applyCamera(map, zoomIn) {
+function applyCamera(map, zoomIn, followMode) {
   var reduce = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   var dur = reduce ? 0 : 750;
   try {
-    if (state.nav && state.myLoc) {
-      var b = state.nav.heading;
+    if ((state.nav || followMode) && state.myLoc) {
+      var b = state.nav ? state.nav.heading : state.heading;
       map.easeTo({
         center: [state.myLoc.lng, state.myLoc.lat],
         pitch: state.view3d ? 55 : 0,
@@ -2004,14 +2032,14 @@ function keyboardEnter3D() {
     }
   }, 70);
 }
-function scheduleCamera(zoomIn) {
+function scheduleCamera(zoomIn, followMode) {
   var seq = ++cameraSeq;
   var tries = 0;
   var iv = setInterval(function () {
     if (seq !== cameraSeq) { clearInterval(iv); return; }
     tries++;
     var map = findMapInstance();
-    if (map) { clearInterval(iv); applyCamera(map, zoomIn); return; }
+    if (map) { clearInterval(iv); applyCamera(map, zoomIn, followMode); return; }
     if (tries === 10 && zoomIn) keyboardEnter3D();
     if (tries > 40) clearInterval(iv);
   }, 150);
@@ -2038,6 +2066,7 @@ function renderMap() {
   el.innerHTML = "";
   var list = stops();
   var gs = guideStep();
+  var followRender = cameraFollowNext; cameraFollowNext = false;
   var view;
   if (state.nav && state.myLoc) {
     var nfs = flatSteps();
@@ -2047,6 +2076,10 @@ function renderMap() {
     view = { center: { lat: state.myLoc.lat, lng: state.myLoc.lng }, zoom: nearTurn ? 18 : 17 };
   } else if (state.guideIdx !== null && gs) {
     view = { center: { lat: gs.lat, lng: gs.lng }, zoom: 17 };
+  } else if (followRender && state.follow && state.myLoc) {
+    /* Render yang dicetuskan oleh fix GPS dalam mod ikut: peta kekal
+       tertumpu pada titik biru pengguna, seperti peta biasa. */
+    view = { center: { lat: state.myLoc.lat, lng: state.myLoc.lng }, zoom: state.followZoom };
   } else if (state.viewOverride) {
     view = { center: { lat: state.viewOverride.lat, lng: state.viewOverride.lng }, zoom: state.viewOverride.zoom };
   } else {
@@ -2061,7 +2094,8 @@ function renderMap() {
       overlays: mapOverlays(),
       center: view.center,
       zoom: view.zoom,
-      bearing: state.nav && state.nav.heading !== null && state.nav.heading !== undefined ? state.nav.heading : 0,
+      bearing: state.nav && state.nav.heading !== null && state.nav.heading !== undefined ? state.nav.heading
+        : (followRender && state.heading !== null && state.heading !== undefined ? state.heading : 0),
       baseStyle: "light",
       marker: function (_place, index, selected) {
         if (state.myLoc && index === list.length) {
@@ -2089,7 +2123,8 @@ function renderMap() {
   if (state.view3d) ensureBuildings(view.center);
   var camZoomIn = cameraZoomInNext, camFlatten = cameraFlattenNext;
   cameraZoomInNext = false; cameraFlattenNext = false;
-  if (state.view3d || state.nav || camFlatten) scheduleCamera(camZoomIn);
+  if (state.view3d || state.nav || camFlatten || followRender) scheduleCamera(camZoomIn, followRender);
+  hookMapDrag();
 }
 function scrollToStop(idx) {
   var row = document.getElementById("stop-row-" + idx);
@@ -2263,12 +2298,142 @@ function locateOnce(onOk) {
 }
 function doLocate() {
   locateOnce(function (lat, lng) {
+    state.follow = true;
     state.viewOverride = { lat: lat, lng: lng, zoom: 15 };
-    state.gpsMsg = "Lokasi anda dijumpai — peta ditumpukan ke titik biru.";
+    state.gpsMsg = "Lokasi anda dijumpai — peta ditumpukan ke titik biru dan akan ikut pergerakan anda.";
     state.gpsError = false;
     setSheetCollapsed(true);
     renderAll();
   });
+}
+
+/* ================= Ikut lokasi (mod biasa) =================
+   Seperti peta biasa: watchPosition bermula AUTOMATIK sebaik app dibuka
+   — tiada butang perlu ditekan. Setiap fix GPS menggerakkan titik biru,
+   dan selagi mod ikut aktif peta kekal tertumpu pada pengguna serta
+   berpusing ikut arah pergerakan. Pengguna yang menyeret peta secara
+   manual menjeda ikut sekejap; butang "Ikut saya" muncul untuk sambung
+   semula. Navigasi Live ada watch sendiri dan mengambil alih semasa ia
+   aktif — watch ini kekal berjalan di belakangnya. */
+var liveWatchId = null;
+function startLiveTracking() {
+  if (liveWatchId !== null) return;
+  if (!("geolocation" in navigator)) return;
+  try {
+    liveWatchId = navigator.geolocation.watchPosition(liveOnPosition, liveOnError,
+      { enableHighAccuracy: true, timeout: 20000, maximumAge: 1000 });
+  } catch (e) {}
+}
+function liveOnError(err) {
+  /* Senyap secara sengaja: permulaan automatik tidak patut memaparkan
+     ralat sebelum pengguna berinteraksi. Aliran manual (butang GPS /
+     Kira Laluan dari lokasi saya) tetap memaparkan mesej ralat penuh. */
+}
+function liveOnPosition(pos) {
+  if (state.nav) return; /* Navigasi Live memandu peta dengan watch-nya sendiri */
+  var lat = pos.coords.latitude, lng = pos.coords.longitude;
+  if (!isFinite(lat) || !isFinite(lng)) return;
+  if (!inMalaysia(lat, lng)) return; /* kekalkan fix Semenanjung terakhir */
+  var prev = state.liveLastFix;
+  state.myLoc = { lat: lat, lng: lng };
+  state.liveLastFix = { lat: lat, lng: lng };
+  if (pos.coords.heading !== null && pos.coords.heading !== undefined && isFinite(pos.coords.heading) && (pos.coords.speed || 0) > 0.5) {
+    state.heading = pos.coords.heading;
+  } else if (prev && haversineM(prev.lat, prev.lng, lat, lng) > 6) {
+    state.heading = bearingDeg(prev, { lat: lat, lng: lng });
+  }
+  renderGps();
+  renderFollow();
+  if (!state.follow || state.guideIdx !== null || state.mapFailed) return;
+  var moved = !state.liveLastMapPos ? Infinity
+    : haversineM(state.liveLastMapPos.lat, state.liveLastMapPos.lng, lat, lng);
+  if (moved >= 10) {
+    state.liveLastMapPos = { lat: lat, lng: lng };
+    state.liveLastHeading = state.heading;
+    cameraFollowNext = true;
+    renderMap();
+    return;
+  }
+  /* Belum cukup bergerak untuk lukis semula peta — putarkan kamera
+     sahaja bila arah pergerakan berubah dengan ketara. */
+  if (state.heading !== null && state.heading !== undefined &&
+      state.liveLastHeading !== null && state.liveLastHeading !== undefined) {
+    var dh = Math.abs(state.heading - state.liveLastHeading);
+    dh = Math.min(dh, 360 - dh);
+    if (dh >= 20) {
+      state.liveLastHeading = state.heading;
+      var map = findMapInstance();
+      if (map) applyCamera(map, false, true);
+    }
+  }
+}
+function renderFollow() {
+  var btn = document.getElementById("follow-btn");
+  if (!btn) return;
+  var show = !!state.myLoc && !state.follow && !state.nav && !state.mapFailed;
+  btn.classList.toggle("hidden", !show);
+}
+function pauseFollow() {
+  if (state.nav || !state.follow) return;
+  state.follow = false;
+  state.gpsMsg = "Anda menggerakkan peta — ikut lokasi dijeda sekejap. Tekan 'Ikut saya' untuk ikut semula.";
+  state.gpsError = false;
+  renderGps();
+  renderFollow();
+}
+function resumeFollow() {
+  state.follow = true;
+  state.gpsMsg = null;
+  state.gpsError = false;
+  state.liveLastMapPos = null;
+  state.liveLastHeading = state.heading;
+  if (state.myLoc && !state.mapFailed) {
+    cameraFollowNext = true;
+    renderMap();
+  }
+  renderGps();
+  renderFollow();
+}
+/* Kesan seretan manual pada instance MapLibre sebenar (dragstart hanya
+   dicetuskan oleh seretan pengguna, bukan oleh easeTo program). Instance
+   bertukar setiap renderMap, jadi listener dipasang semula setiap kali
+   dan ditanda supaya tidak berganda pada instance yang sama. */
+var dragHookSeq = 0;
+function hookMapDrag() {
+  if (state.mapFailed) return;
+  var seq = ++dragHookSeq;
+  var tries = 0;
+  var iv = setInterval(function () {
+    if (seq !== dragHookSeq) { clearInterval(iv); return; }
+    tries++;
+    var map = findMapInstance();
+    if (map) {
+      clearInterval(iv);
+      if (!map.__mtmFollowHook) {
+        try {
+          map.__mtmFollowHook = true;
+          map.on("dragstart", pauseFollow);
+        } catch (e) {}
+      }
+      return;
+    }
+    if (tries > 30) clearInterval(iv);
+  }, 120);
+}
+/* Sandaran bebas-enjin: tekan + gerak melebihi 12px pada elemen peta
+   dikira seretan manual juga, sekiranya dragstart tidak dicetuskan. */
+function bindMapPointerPause() {
+  var el = document.getElementById("map");
+  if (!el) return;
+  var down = null;
+  el.addEventListener("pointerdown", function (e) { down = { x: e.clientX, y: e.clientY }; });
+  el.addEventListener("pointermove", function (e) {
+    if (!down) return;
+    var dx = e.clientX - down.x, dy = e.clientY - down.y;
+    if (dx * dx + dy * dy > 144) { down = null; pauseFollow(); }
+  });
+  el.addEventListener("pointerup", function () { down = null; });
+  el.addEventListener("pointercancel", function () { down = null; });
 }
 /* Insert the GPS position as the first stop ("Lokasi saya") so a route can
    be calculated from where the user actually is, then auto-calculate when a
@@ -2875,6 +3040,9 @@ document.addEventListener("click", function (e) {
     case "gps":
       doLocate();
       break;
+    case "follow":
+      resumeFollow();
+      break;
     case "gps-start":
       useMyLocationAsStart();
       break;
@@ -3007,12 +3175,15 @@ function renderAll() {
   renderSheet();
   renderMap();
   renderGps();
+  renderFollow();
   renderMapControls();
 }
 
 /* ================= Init ================= */
 renderAll();
 bindSheetHandle();
+bindMapPointerPause();
+startLiveTracking();
     </script>
   </body>
 </html>
