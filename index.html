@@ -1215,13 +1215,21 @@ function splitInfo() {
     if (!gs || gs.direction === "tiba" || gs.direction === "mula") return null;
     if (!laneHintFor(gs.direction)) return null;
     if (state.splitGuideDismissedFor === state.guideIdx) return null;
-    var all = flatSteps(), idx = state.guideIdx, distTo = 0, rem = 0, i;
-    for (i = 0; i < idx && i < all.length; i++) distTo += all[i].distanceM || 0;
-    rem = distTo;
+    var all = flatSteps(), idx = state.guideIdx, rem = 0, totalM = 0, i;
+    /* Jarak "KE SIMPANG" MESTI guna jarak langkah yang sama seperti
+       senarai langkah & banner panduan (gs.distanceM terus dari data
+       route) — BUKAN jarak kumulatif dari titik mula, yang menyebabkan
+       nombor split view lari (cth. 334 m vs 240 m, 574 m vs 121 m,
+       1.6 km vs 1.0 km). Jarak tinggal pula ialah baki dari langkah
+       dipilih ke destinasi (jumlah langkah dari idx ke akhir), jadi
+       ia berkurang setiap kali langkah mara — bukan lagi jumlah penuh
+       laluan untuk semua langkah. */
+    for (i = 0; i < all.length; i++) totalM += all[i].distanceM || 0;
     for (i = idx; i < all.length; i++) rem += all[i].distanceM || 0;
     var r = currentRoute(), rmin = null;
-    if (r && r.totalDistanceKm > 0) rmin = Math.max(1, Math.round(r.totalDurationMin * (rem / (r.totalDistanceKm * 1000))));
-    return { mode: "guide", step: gs, distM: distTo, remainingM: rem, remainingMin: rmin };
+    if (r && totalM > 0) rmin = rem <= 0 ? 0 : Math.max(1, Math.round(r.totalDurationMin * (rem / totalM)));
+    else if (r && r.totalDistanceKm > 0) rmin = Math.max(1, Math.round(r.totalDurationMin * (rem / (r.totalDistanceKm * 1000))));
+    return { mode: "guide", step: gs, distM: gs.distanceM, remainingM: rem, remainingMin: rmin };
   }
   return null;
 }
