@@ -54,6 +54,13 @@
 
       .app { position: relative; height: 100dvh; overflow: hidden; --sheet-h: 56dvh; }
       .app.sheet-collapsed { --sheet-h: 148px; }
+      /* Navigasi Live: panel bermula kecil (peek) supaya peta sentiasa
+         nampak di atas; pengguna boleh seret naik untuk panel penuh. */
+      .app.nav-active { --sheet-h: 38dvh; }
+      .app.nav-active.sheet-collapsed { --sheet-h: 172px; }
+      @media (max-width: 1023px) {
+        .app.nav-active .sheet { max-height: 58dvh; }
+      }
       .app.dragging .sheet, .app.dragging .gps-btn, .app.dragging .gps-toast, .app.dragging .view-toggle, .app.dragging .follow-btn { transition: none !important; }
       #map-wrap { position: absolute; inset: 0; }
       #map { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -152,7 +159,7 @@
       .guide-nav button:disabled { opacity: .4; }
       .guide-count { font-size: 12px; font-weight: 600; color: rgba(255,255,255,.7); white-space: nowrap; }
 
-      .lane-card { background: var(--surface); border-radius: 26px; padding: 16px; box-shadow: 0 18px 44px rgba(15,27,45,.3); }
+      .lane-card { background: var(--surface); border-radius: 26px; padding: 12px 14px; box-shadow: 0 18px 44px rgba(15,27,45,.3); }
       .lane-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
       .lane-kicker { margin: 0; font-size: 14px; font-weight: 800; color: var(--accent); }
       .lane-road { margin: 0; font-size: 16px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -163,7 +170,7 @@
       }
       .lane-row { display: flex; gap: 8px; margin-top: 12px; }
       .lane-cell {
-        flex: 1; height: 76px; border-radius: 16px;
+        flex: 1; height: 58px; border-radius: 16px;
         display: flex; flex-direction: column; align-items: center; justify-content: center;
         background: var(--surface-alt); color: var(--dim); opacity: .7;
       }
@@ -451,22 +458,33 @@
       .key-field.primary input { box-shadow: 0 0 0 2px var(--accent); background: var(--surface); }
       .key-note { font-size: 12px; color: var(--dim); margin: 6px 0 0; line-height: 1.5; }
 
-      /* Navigasi Live */
-      .nav-card { background: var(--navy); color: #fff; border-radius: 26px; padding: 18px 16px 14px; box-shadow: 0 18px 44px rgba(15,27,45,.4); }
-      .nav-main { display: flex; align-items: center; gap: 14px; }
-      .nav-icon { width: 72px; height: 72px; flex-shrink: 0; border-radius: 20px; background: var(--accent); color: #fff; display: flex; align-items: center; justify-content: center; }
+      /* Navigasi Live — HUD padat di atas peta: ikon belok + jarak + nama
+         jalan dalam kad kecil, supaya peta kekal luas di bawahnya. */
+      .nav-card { background: var(--navy); color: #fff; border-radius: 22px; padding: 12px 14px 10px; box-shadow: 0 14px 34px rgba(15,27,45,.4); }
+      .nav-main { display: flex; align-items: center; gap: 12px; }
+      .nav-icon { width: 48px; height: 48px; flex-shrink: 0; border-radius: 14px; background: var(--accent); color: #fff; display: flex; align-items: center; justify-content: center; }
       .nav-text { flex: 1; min-width: 0; }
-      .nav-dist { margin: 0; font-size: 30px; font-weight: 800; line-height: 1.1; }
+      .nav-dist { margin: 0; font-size: 24px; font-weight: 800; line-height: 1.1; }
       .nav-dist .unit { font-size: 16px; font-weight: 700; color: #7cc0ff; }
-      .nav-road { margin: 2px 0 0; font-size: 17px; font-weight: 700; line-height: 1.3; }
-      .nav-inst { margin: 2px 0 0; font-size: 13px; color: rgba(255,255,255,.75); line-height: 1.35; }
-      .nav-status { margin: 10px 0 0; font-size: 13px; font-weight: 700; color: #ffd479; line-height: 1.4; }
-      .nav-remain { display: flex; align-items: center; gap: 8px; margin-top: 14px; }
-      .nav-remain .nr { flex: 1; text-align: center; background: rgba(255,255,255,.08); border-radius: 14px; padding: 8px 4px; }
-      .nav-remain .nr b { display: block; font-size: 17px; font-weight: 800; }
-      .nav-remain .nr span { font-size: 11px; font-weight: 600; color: rgba(255,255,255,.7); }
-      .nav-end-btn { flex-shrink: 0; height: 52px; border-radius: 999px; background: var(--danger); color: #fff; padding: 0 20px; font-size: 15px; font-weight: 800; display: flex; align-items: center; gap: 6px; }
+      .nav-road { margin: 2px 0 0; font-size: 15px; font-weight: 700; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .nav-inst { margin: 2px 0 0; font-size: 12px; color: rgba(255,255,255,.75); line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .nav-status { margin: 8px 0 0; font-size: 12px; font-weight: 700; color: #ffd479; line-height: 1.4; }
+      .nav-remain { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+      .nav-remain .nr { flex: 1; text-align: center; background: rgba(255,255,255,.08); border-radius: 12px; padding: 6px 4px; }
+      .nav-remain .nr b { display: block; font-size: 15px; font-weight: 800; }
+      .nav-remain .nr span { font-size: 10px; font-weight: 600; color: rgba(255,255,255,.7); }
+      .nav-end-btn { flex-shrink: 0; height: 40px; border-radius: 999px; background: var(--danger); color: #fff; padding: 0 14px; font-size: 14px; font-weight: 800; display: flex; align-items: center; gap: 6px; }
       .nav-end-btn-lg { width: 100%; margin-top: 12px; height: 54px; border-radius: 999px; background: var(--danger); color: #fff; font-size: 16px; font-weight: 800; display: flex; align-items: center; justify-content: center; gap: 8px; }
+      /* Header panel Navigasi Live: butang kecilkan/besarkan + tamat yang jelas */
+      .nav-sheet-head { display: flex; align-items: center; gap: 8px; }
+      .nav-sheet-head h2 { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .sheet-mini-btn {
+        width: 40px; height: 40px; flex-shrink: 0; border-radius: 999px;
+        background: var(--surface); color: var(--dim);
+        display: flex; align-items: center; justify-content: center;
+        box-shadow: inset 0 0 0 1px var(--border);
+      }
+      .sheet-mini-btn.danger { width: auto; padding: 0 16px; gap: 6px; background: var(--danger); color: #fff; box-shadow: none; font-size: 14px; font-weight: 800; }
 
       .hidden { display: none !important; }
 
@@ -2202,12 +2220,21 @@ function renderTop() {
 }
 
 /* ================= Render: sheet ================= */
+var lastSheetKey = null;
 function renderSheet() {
   var host = document.getElementById("sheet-body");
+  /* Kekalkan kedudukan scroll panel bila kandungan dilukis semula —
+     semasa Navigasi Live setiap kemas kini GPS melukis semula panel,
+     dan tanpa ini scroll melompat balik ke atas (panel nampak tak
+     boleh scroll). Scroll hanya dipulihkan untuk paparan yang sama. */
+  var key = state.nav ? "nav" : state.tab;
+  var prevScroll = key === lastSheetKey ? host.scrollTop : 0;
   if (state.nav) host.innerHTML = navSheetHtml();
   else if (state.tab === "plan") host.innerHTML = planHtml();
   else if (state.tab === "trips") host.innerHTML = tripsHtml();
   else host.innerHTML = settingsHtml();
+  host.scrollTop = prevScroll;
+  lastSheetKey = key;
   bindSheet(host);
   renderSummaryChip();
   renderTabbar();
@@ -2505,7 +2532,9 @@ function startNav() {
   };
   state.nav.watchId = navigator.geolocation.watchPosition(navOnPosition, navOnError,
     { enableHighAccuracy: true, timeout: 15000, maximumAge: 1000 });
-  setSheetCollapsed(false);
+  /* Panel bermula sebagai bottom sheet kecil (peek) — peta kekal nampak
+     di atas; pengguna boleh seret panel naik bila nak tengok langkah. */
+  setSheetCollapsed(true);
   renderAll();
 }
 function endNavWatch() {
@@ -2633,7 +2662,9 @@ function navHudHtml() {
 }
 function navSheetHtml() {
   var nav = state.nav, fs = flatSteps();
-  var h = '<section class="card"><h2>' + (nav.arrived ? "Anda telah sampai" : "Navigasi Live") + "</h2>" +
+  var h = '<section class="card"><div class="nav-sheet-head"><h2>' + (nav.arrived ? "Anda telah sampai" : "Navigasi Live") + "</h2>" +
+    '<button type="button" class="sheet-mini-btn" data-act="sheet-toggle" aria-label="' + (state.sheetCollapsed ? "Besarkan panel navigasi" : "Kecilkan panel navigasi") + '" aria-expanded="' + (state.sheetCollapsed ? "false" : "true") + '">' + ic(state.sheetCollapsed ? P.chevU : P.chevD, 20) + "</button>" +
+    '<button type="button" class="sheet-mini-btn danger" data-act="nav-end" aria-label="Tamat navigasi">' + ic(P.x, 16) + " Tamat</button></div>" +
     '<p class="small dim" style="margin:6px 0 0">' +
     (nav.rerouting ? "Mengira semula laluan dari kedudukan anda…"
       : nav.arrived ? "Anda sampai ke destinasi. Tekan Tamat Navigasi untuk kembali ke perancang trip."
@@ -2683,7 +2714,7 @@ function bindSheetHandle() {
     if (!drag) return;
     var dy = e.clientY - drag.y;
     if (Math.abs(dy) > 6) drag.moved = true;
-    var maxH = Math.round(window.innerHeight * 0.62);
+    var maxH = Math.round(window.innerHeight * (state.nav ? 0.58 : 0.62));
     var newH = Math.max(140, Math.min(maxH, drag.h - dy));
     app.style.setProperty("--sheet-h", newH + "px");
   });
@@ -2694,8 +2725,9 @@ function bindSheetHandle() {
     var h = sheet.offsetHeight;
     drag = null;
     if (!wasDrag) { setSheetCollapsed(!state.sheetCollapsed); return; }
-    var expandedH = Math.round(window.innerHeight * 0.56);
-    setSheetCollapsed(h < (expandedH + 148) / 2);
+    var collapsedH = state.nav ? 172 : 148;
+    var expandedH = Math.round(window.innerHeight * (state.nav ? 0.38 : 0.56));
+    setSheetCollapsed(h < (expandedH + collapsedH) / 2);
   });
   handle.addEventListener("pointercancel", function () {
     drag = null;
@@ -3090,6 +3122,10 @@ document.addEventListener("click", function (e) {
     case "nav-end":
       stopNav();
       break;
+    case "sheet-toggle":
+      setSheetCollapsed(!state.sheetCollapsed);
+      renderSheet();
+      break;
     case "plan-avoid":
       planRoute({ avoidTolls: true });
       break;
@@ -3171,6 +3207,8 @@ document.addEventListener("click", function (e) {
 });
 
 function renderAll() {
+  var appEl = document.querySelector(".app");
+  if (appEl) appEl.classList.toggle("nav-active", !!state.nav);
   renderTop();
   renderSheet();
   renderMap();
