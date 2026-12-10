@@ -65,6 +65,17 @@
       .app.nav-active.sheet-collapsed { --sheet-h: 172px; }
       @media (max-width: 1023px) {
         .app.nav-active .sheet { max-height: 58dvh; }
+        /* Phone semasa Navigasi Live: kawasan kad atas (HUD + pop-up
+           simpang) dihadkan supaya TIDAK bertindih atas panel bawah —
+           lebihan kandungan scroll dalam kawasan itu sendiri, dan
+           jalur peta kekal nampak antara kad atas dan panel. */
+        .app.nav-active .top-inner { max-height: calc(100dvh - var(--sheet-h) - 118px); }
+        /* Panel langkah MESTI boleh scroll sentuh dalam panel sendiri. */
+        .app.nav-active .sheet-body { overflow-y: auto; touch-action: pan-y; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+        /* Bar bawah diangkat dengan ruang lega tambahan di phone supaya
+           kekal nampak penuh & boleh ditekan — tidak tertutup oleh
+           chrome browser atau badge terapung di penjuru bawah. */
+        .tabbar { padding-bottom: calc(max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)) + 30px); }
       }
       .app.dragging .sheet, .app.dragging .gps-btn, .app.dragging .gps-toast, .app.dragging .view-toggle, .app.dragging .follow-btn { transition: none !important; }
       #map-wrap { position: absolute; inset: 0; }
@@ -86,7 +97,7 @@
         pointer-events: none; z-index: 20;
       }
       .top-float > * { pointer-events: auto; }
-      .top-inner { max-width: 576px; margin: 0 auto; display: flex; flex-direction: column; gap: 8px; max-height: calc(100dvh - var(--sheet-h) - 90px); overflow-y: auto; scrollbar-width: none; padding-bottom: 4px; }
+      .top-inner { max-width: 576px; margin: 0 auto; display: flex; flex-direction: column; gap: 8px; max-height: calc(100dvh - var(--sheet-h) - 90px); overflow-y: auto; scrollbar-width: none; padding-bottom: 4px; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; touch-action: pan-y; }
       .top-inner::-webkit-scrollbar { display: none; }
 
       /* Google Maps style search bar: white pill, soft shadow, round icon
@@ -605,6 +616,7 @@
         position: absolute; z-index: 19; color: #fff;
         background: linear-gradient(180deg, #0b2545, #0e2c50);
         display: flex; flex-direction: column; overflow-y: auto;
+        -webkit-overflow-scrolling: touch; touch-action: pan-y; overscroll-behavior: contain;
         box-shadow: 0 18px 50px rgba(11,37,69,.45);
         animation: junction-in .28s ease;
       }
@@ -1197,10 +1209,35 @@ function speedLimitFor(step) {
   if (/lebuhraya|expressway|highway/i.test(n)) return 90;
   return 50;
 }
+/* Baki dari langkah idx ke destinasi: jumlah distanceM langkah idx
+   hingga langkah terakhir SAHAJA — bukan jumlah penuh laluan, dan
+   bukan kumulatif dari titik mula. Masa tinggal berkadar dengan baki
+   itu (pecahan baki / jumlah keseluruhan distanceM × jumlah masa
+   laluan), jadi kedua-dua nilai berkurang setiap kali langkah mara.
+   Baki 0 (langkah tiba) kekal 0 — tidak dipaksa 1 min, tidak diganti
+   jumlah penuh. */
+function remainingFromStep(all, idx) {
+  var rem = 0, totalM = 0, i;
+  for (i = 0; i < all.length; i++) totalM += all[i].distanceM || 0;
+  for (i = idx; i < all.length; i++) rem += all[i].distanceM || 0;
+  var r = currentRoute(), rmin = null;
+  if (rem <= 0) rmin = 0;
+  else if (r && totalM > 0) rmin = Math.max(1, Math.round(r.totalDurationMin * (rem / totalM)));
+  else if (r && r.totalDistanceKm > 0) rmin = Math.max(1, Math.round(r.totalDurationMin * (rem / (r.totalDistanceKm * 1000))));
+  return { remainingM: rem, remainingMin: rmin };
+}
 function splitInfo() {
-  if (state.nav && !state.nav.arrived) {
+  if (state.nav) {
     var fs = flatSteps();
     if (!fs.length) return null;
+    if (state.nav.arrived) {
+      /* Langkah tiba (terakhir, cth. 22/22): split view KEKAL dipapar
+         dengan KE SIMPANG 0 dan Masa/Jarak tinggal 0 — tidak hilang
+         sebaik pengguna sampai ke destinasi. */
+      var lastIdx = fs.length - 1;
+      if (state.splitDismissedFor === lastIdx) return null;
+      return { mode: "live", step: fs[lastIdx], distM: 0, remainingM: 0, remainingMin: 0 };
+    }
     var step = fs[Math.min(state.nav.stepIdx, fs.length - 1)];
     if (!step || step.direction === "tiba" || step.direction === "mula") return null;
     if (!laneHintFor(step.direction)) return null;
@@ -1212,24 +1249,23 @@ function splitInfo() {
   }
   if (state.guideIdx !== null) {
     var gs = guideStep();
-    if (!gs || gs.direction === "tiba" || gs.direction === "mula") return null;
-    if (!laneHintFor(gs.direction)) return null;
+    if (!gs || gs.direction === "mula") return null;
     if (state.splitGuideDismissedFor === state.guideIdx) return null;
-    var all = flatSteps(), idx = state.guideIdx, rem = 0, totalM = 0, i;
-    /* Jarak "KE SIMPANG" MESTI guna jarak langkah yang sama seperti
-       senarai langkah & banner panduan (gs.distanceM terus dari data
-       route) — BUKAN jarak kumulatif dari titik mula, yang menyebabkan
-       nombor split view lari (cth. 334 m vs 240 m, 574 m vs 121 m,
-       1.6 km vs 1.0 km). Jarak tinggal pula ialah baki dari langkah
-       dipilih ke destinasi (jumlah langkah dari idx ke akhir), jadi
-       ia berkurang setiap kali langkah mara — bukan lagi jumlah penuh
-       laluan untuk semua langkah. */
-    for (i = 0; i < all.length; i++) totalM += all[i].distanceM || 0;
-    for (i = idx; i < all.length; i++) rem += all[i].distanceM || 0;
-    var r = currentRoute(), rmin = null;
-    if (r && totalM > 0) rmin = rem <= 0 ? 0 : Math.max(1, Math.round(r.totalDurationMin * (rem / totalM)));
-    else if (r && r.totalDistanceKm > 0) rmin = Math.max(1, Math.round(r.totalDurationMin * (rem / (r.totalDistanceKm * 1000))));
-    return { mode: "guide", step: gs, distM: gs.distanceM, remainingM: rem, remainingMin: rmin };
+    var all = flatSteps(), idx = Math.min(state.guideIdx, all.length - 1);
+    if (gs.direction === "tiba") {
+      /* Langkah terakhir (tiba): KE SIMPANG 0, Masa tinggal 0 min,
+         Jarak tinggal 0 — dipaparkan dalam split view, bukan hilang. */
+      return { mode: "guide", step: gs, distM: 0, remainingM: 0, remainingMin: 0 };
+    }
+    if (!laneHintFor(gs.direction)) return null;
+    /* KE SIMPANG = distanceM langkah semasa itu SAHAJA (gs.distanceM,
+       sama seperti senarai langkah & banner panduan) — tiada lagi
+       kiraan kumulatif dari titik mula di mana-mana cabang split view
+       (cth. yang lama: 334 m vs senarai 240 m; 574 m = 334+240;
+       1.6 km vs 1.0 km). Masa/Jarak tinggal = baki dari langkah ini
+       ke akhir melalui remainingFromStep. */
+    var rem = remainingFromStep(all, idx);
+    return { mode: "guide", step: gs, distM: gs.distanceM, remainingM: rem.remainingM, remainingMin: rem.remainingMin };
   }
   return null;
 }
@@ -1241,6 +1277,7 @@ function isSplitActive() { return !!splitInfo(); }
    menghampiri garisan henti mengikut jarak sebenar ke simpang. */
 function junctionDiagramSvg(step, hint, distM) {
   var dir = step.direction, i;
+  if (!hint) hint = { label: "", lanes: [{ dir: "lurus", active: false }, { dir: dir, active: true }, { dir: "lurus", active: false }] };
   var activeIdx = 0;
   for (i = 0; i < hint.lanes.length; i++) if (hint.lanes[i].active) activeIdx = i;
   var laneCx = [170, 210, 250];
@@ -1303,6 +1340,11 @@ function junctionDiagramSvg(step, hint, distM) {
 }
 function intersectionHtml(info) {
   var step = info.step, hint = laneHintFor(step.direction);
+  var arrivedStep = step.direction === "tiba";
+  /* Langkah tiba tiada panduan lorong belokan — guna lorong bendera
+     tiba supaya gambarajah & baris lorong tetap boleh dilukis dan
+     panel 0/0 dipaparkan, bukan kosong/hilang. */
+  if (!hint) hint = { label: arrivedStep ? "Anda telah sampai ke destinasi" : "", lanes: [{ dir: "lurus", active: false }, { dir: step.direction, active: true }, { dir: "lurus", active: false }] };
   var limit = speedLimitFor(step);
   var parts = fmtDist(info.distM).split(" ");
   var pct = Math.max(4, Math.min(100, Math.round((1 - Math.min(info.distM, 300) / 300) * 100)));
@@ -1312,10 +1354,10 @@ function intersectionHtml(info) {
     '<button type="button" class="iv-close" data-act="' + (live ? "split-close" : "split-close-guide") + '" aria-label="Tutup view simpang detail">' + ic(P.x, 16) + "</button></div>" +
     '<div class="iv-info">' +
       '<div class="iv-dist"><p class="iv-dist-v">' + esc(parts[0]) + (parts[1] ? ' <span class="unit">' + esc(parts[1]) + "</span>" : "") + "</p>" +
-      '<p class="iv-dist-l' + (live && info.distM <= 40 ? " now" : "") + '">' + (live && info.distM <= 40 ? "Belok sekarang" : "ke simpang") + "</p></div>" +
+      '<p class="iv-dist-l' + (arrivedStep || (live && info.distM <= 40) ? " now" : "") + '">' + (arrivedStep ? "Anda telah sampai" : (live && info.distM <= 40 ? "Belok sekarang" : "ke simpang")) + "</p></div>" +
       '<div class="iv-remain">' +
         '<div class="iv-chip"><b>' + (info.remainingMin === null || info.remainingMin === undefined ? "—" : fmtDur(info.remainingMin)) + '</b><span>Masa tinggal</span></div>' +
-        '<div class="iv-chip"><b>' + (info.remainingM === null || info.remainingM === undefined ? "—" : fmtDist(info.remainingM)) + '</b><span>Jarak tinggal</span></div>' +
+        '<div class="iv-chip"><b>' + (info.remainingM === null || info.remainingM === undefined ? "—" : (info.remainingM === 0 ? "0 km" : fmtDist(info.remainingM))) + '</b><span>Jarak tinggal</span></div>' +
       "</div>" +
       '<div class="iv-speed"><span class="iv-speed-sign" aria-label="Had laju anggaran ' + limit + ' kilometer sejam">' + limit + '</span><span class="iv-speed-l">Had laju<br>anggaran km/j</span></div>' +
     "</div>" +
@@ -1325,10 +1367,10 @@ function intersectionHtml(info) {
       '<div class="iv-road-text"><p class="iv-road-name">' + esc(step.roadName || step.instruction) + '</p>' +
       '<p class="iv-road-inst">' + esc(step.instruction) + "</p></div></div>";
   if (hint) {
-    h += '<div class="jp-lanes"><p class="jp-lanes-label">Panduan lorong — ambil lorong hijau</p>' +
+    h += '<div class="jp-lanes"><p class="jp-lanes-label">' + (arrivedStep ? "Destinasi dicapai" : "Panduan lorong — ambil lorong hijau") + '</p>' +
       '<div class="jp-lane-row">' + hint.lanes.map(function (lane) {
         return '<div class="jp-lane' + (lane.active ? " active" : "") + '">' + dirIcon(lane.dir, lane.active ? 36 : 26) +
-          (lane.active ? '<span class="jp-lane-tag">LORONG BETUL</span>' : "") + "</div>";
+          (lane.active ? '<span class="jp-lane-tag">' + (arrivedStep ? "TIBA" : "LORONG BETUL") + '</span>' : "") + "</div>";
       }).join("") + "</div>" +
       '<p class="jp-lane-note">' + esc(hint.label) + "</p></div>";
   }
@@ -2704,6 +2746,7 @@ function renderTop() {
 
 /* ================= Render: sheet ================= */
 var lastSheetKey = null;
+var lastSheetHtml = null;
 function renderSheet() {
   var host = document.getElementById("sheet-body");
   /* Kekalkan kedudukan scroll panel bila kandungan dilukis semula —
@@ -2712,13 +2755,20 @@ function renderSheet() {
      boleh scroll). Scroll hanya dipulihkan untuk paparan yang sama. */
   var key = state.nav ? "nav" : state.tab;
   var prevScroll = key === lastSheetKey ? host.scrollTop : 0;
-  if (state.nav) host.innerHTML = navSheetHtml();
-  else if (state.tab === "plan") host.innerHTML = planHtml();
-  else if (state.tab === "trips") host.innerHTML = tripsHtml();
-  else host.innerHTML = settingsHtml();
-  host.scrollTop = prevScroll;
+  var html = state.nav ? navSheetHtml()
+    : state.tab === "plan" ? planHtml()
+    : state.tab === "trips" ? tripsHtml()
+    : settingsHtml();
+  /* Bila HTML baharu sama dengan yang sedang dipaparkan, JANGAN bina
+     semula DOM — membina semula innerHTML semasa pengguna sedang
+     scroll sentuh di phone membatalkan gesture scroll itu. */
+  if (html !== lastSheetHtml) {
+    host.innerHTML = html;
+    host.scrollTop = prevScroll;
+    bindSheet(host);
+    lastSheetHtml = html;
+  }
   lastSheetKey = key;
-  bindSheet(host);
   renderSummaryChip();
   renderTabbar();
 }
@@ -3069,12 +3119,19 @@ function navOnPosition(pos) {
     step = fs[nav.stepIdx];
   }
   if (step) {
-    var rem = haversineM(lat, lng, step.lat, step.lng), i;
-    for (i = nav.stepIdx; i < fs.length; i++) rem += fs[i].distanceM || 0;
-    nav.remainingM = rem;
-    var r = currentRoute();
-    if (r && r.totalDistanceKm > 0) {
-      nav.remainingMin = Math.max(1, Math.round(r.totalDurationMin * (rem / (r.totalDistanceKm * 1000))));
+    if (nav.arrived) {
+      /* Tiba di destinasi: Masa/Jarak tinggal mesti 0 / 0, bukan sisa
+         jarak haversine ke titik tiba yang dipaksa minimum 1 min. */
+      nav.remainingM = 0;
+      nav.remainingMin = 0;
+    } else {
+      var rem = haversineM(lat, lng, step.lat, step.lng), i;
+      for (i = nav.stepIdx; i < fs.length; i++) rem += fs[i].distanceM || 0;
+      nav.remainingM = rem;
+      var r = currentRoute();
+      if (r && r.totalDistanceKm > 0) {
+        nav.remainingMin = rem <= 0 ? 0 : Math.max(1, Math.round(r.totalDurationMin * (rem / (r.totalDistanceKm * 1000))));
+      }
     }
   }
   if (!nav.arrived && !nav.rerouting) {
@@ -3086,7 +3143,19 @@ function navOnPosition(pos) {
      aktif atau baru tamat (simpang dilalui), peta mesti dilukis semula
      untuk bertukar antara overview hijau dan ikut-GPS biasa. */
   var splitBefore = !!state.splitActive;
-  renderTop(); renderIntersection(); renderSheet(); renderGps();
+  /* Panel langkah hanya dilukis semula bila kandungannya benar-benar
+     berubah (langkah mara, tiba, mesej berubah, atau baki berubah
+     lebih 25 m / 1 min). Melukis semula innerHTML panel pada SETIAP
+     fix GPS membatalkan gesture scroll sentuh yang sedang berjalan
+     di phone — itulah punca panel Navigasi Live nampak "tak boleh
+     scroll" walaupun overflow ditetapkan auto. */
+  var sheetSig = nav.stepIdx + "|" + (nav.arrived ? 1 : 0) + "|" + (nav.msg || "") + "|" +
+    Math.round((nav.remainingM || 0) / 25) + "|" + (nav.remainingMin || 0) + "|" + (state.sheetCollapsed ? 1 : 0);
+  var sheetChanged = sheetSig !== nav.lastSheetSig;
+  nav.lastSheetSig = sheetSig;
+  renderTop(); renderIntersection();
+  if (sheetChanged) renderSheet();
+  renderGps();
   var needMap = !nav.lastMapPos || haversineM(nav.lastMapPos.lat, nav.lastMapPos.lng, lat, lng) >= 12 || advanced > 0 || !!state.splitActive !== splitBefore;
   if (needMap) { nav.lastMapPos = { lat: lat, lng: lng }; renderMap(); }
 }
@@ -3160,7 +3229,9 @@ function navSheetHtml() {
       '<div><p class="total-v">' + (fs.length ? (Math.min(nav.stepIdx, fs.length - 1) + 1) + " / " + fs.length : "—") + '</p><p class="total-l">Langkah simpang</p></div>' +
     "</div>";
   if (!nav.arrived && fs.length) {
-    var upcoming = fs.slice(nav.stepIdx, nav.stepIdx + 5);
+    /* SEMUA langkah berbaki dipaparkan (bukan 5 teratas sahaja) —
+       langkah bawah dicapai dengan scroll dalam panel sendiri. */
+    var upcoming = fs.slice(nav.stepIdx);
     h += '<ol class="steps">' + upcoming.map(function (s, i) {
       return '<li><div class="step-btn" style="cursor:default"><span class="step-ic">' + dirIcon(s.direction, 18) + "</span>" +
         '<span class="step-text"><span class="step-inst">' + esc(s.instruction) + "</span>" +
@@ -3657,11 +3728,13 @@ document.addEventListener("click", function (e) {
       break;
     case "guide-prev":
       state.guideIdx = Math.max(0, (state.guideIdx || 0) - 1);
+      state.splitGuideDismissedFor = null;
       renderTop(); renderIntersection(); renderMap();
       break;
     case "guide-next": {
       var fs = flatSteps();
       state.guideIdx = Math.min(fs.length - 1, (state.guideIdx || 0) + 1);
+      state.splitGuideDismissedFor = null;
       renderTop(); renderIntersection(); renderMap();
       break;
     }
