@@ -320,6 +320,43 @@
         transition: bottom .3s ease;
       }
       .gps-toast.err { background: #8c2b1d; }
+      .gps-toast .gps-toast-row { display: flex; align-items: flex-start; gap: 10px; }
+      .gps-toast .gps-toast-text { flex: 1; min-width: 0; }
+      .gps-retry-btn {
+        flex-shrink: 0; background: #fff; color: #202124; border-radius: 999px;
+        padding: 8px 14px; font-size: 13px; font-weight: 800; min-height: 36px;
+        box-shadow: 0 2px 8px rgba(0,0,0,.25);
+      }
+      .gps-retry-btn:active { opacity: .85; }
+      /* Kad status GPS yang ketara dalam panel — sentiasa tunjuk keadaan
+         GPS sebenar (mencari / dijumpai + ketepatan / ralat) dengan
+         butang Semak GPS / Cuba lagi yang besar dan jelas. */
+      .gps-status-card {
+        margin-top: 12px; border-radius: 16px; padding: 12px 14px;
+        background: var(--surface-alt); display: flex; flex-direction: column; gap: 8px;
+      }
+      .gps-status-card.searching { background: var(--accent-soft); }
+      .gps-status-card.found { background: #e6f4ea; }
+      .gps-status-card.error { background: #fce8e6; }
+      @media (prefers-color-scheme: dark) {
+        .gps-status-card.found { background: #1e3a2a; }
+        .gps-status-card.error { background: #4a2320; }
+      }
+      .gps-status-row { display: flex; align-items: center; gap: 10px; }
+      .gps-status-dot { width: 12px; height: 12px; border-radius: 999px; flex-shrink: 0; background: var(--dim); }
+      .gps-status-card.searching .gps-status-dot { background: var(--accent); animation: pulse-dot 1s ease-in-out infinite; }
+      .gps-status-card.found .gps-status-dot { background: var(--ok); }
+      .gps-status-card.error .gps-status-dot { background: var(--danger); }
+      .gps-status-title { flex: 1; min-width: 0; font-size: 15px; font-weight: 800; line-height: 1.35; margin: 0; }
+      .gps-status-desc { font-size: 13px; line-height: 1.5; margin: 0; color: var(--text); }
+      .gps-check-btn {
+        width: 100%; min-height: 48px; border-radius: 999px; padding: 12px 16px;
+        background: var(--accent); color: var(--on-accent); font-size: 15px; font-weight: 800;
+        display: flex; align-items: center; justify-content: center; gap: 8px;
+        box-shadow: 0 6px 16px rgba(26,115,232,.28);
+      }
+      .gps-check-btn.retry { background: var(--danger); color: #fff; box-shadow: 0 6px 16px rgba(217,48,37,.28); }
+      .gps-check-btn:disabled { opacity: .55; box-shadow: none; }
       .tabbar {
         flex-shrink: 0; display: flex; gap: 4px; padding: 4px 12px;
         padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px));
@@ -899,6 +936,9 @@ var state = {
   gpsBusy: false,
   gpsMsg: null,
   gpsError: false,
+  gpsStatus: "idle",
+  gpsAccuracy: null,
+  gpsPermDenied: false,
   nav: null,
   sheetCollapsed: false,
   view3d: false,
@@ -2800,71 +2840,358 @@ function renderTabbar() {
   }).join("");
 }
 
-/* ================= GPS / lokasi saya ================= */
+/* ================= GPS / lokasi saya =================
+   Dua laluan lokasi:
+   1) Capacitor (APK Android): guna plugin Capacitor Geolocation.
+      Dalam WebView Capacitor, navigator.geolocation TIDAK memaparkan
+      dialog kebenaran runtime Android dengan sendiri — kebenaran mesti
+      diminta secara eksplisit melalui Geolocation.requestPermissions()
+      sebaik app dibuka dan setiap kali butang GPS ditekan. Lepas
+      kebenaran diberi, guna Geolocation.getCurrentPosition /
+      Geolocation.watchPosition dengan enableHighAccuracy.
+   2) Browser biasa: kekal navigator.geolocation seperti sebelum ini.
+   Ralat GPS TIDAK lagi disenyapkan — status jelas dipaparkan di UI:
+   "Mencari GPS…", "GPS dijumpai (ketepatan X m)", atau ralat sebenar
+   dengan butang "Cuba lagi" / "Semak GPS". */
+function isCapacitorApp() {
+  return !!(window.Capacitor && typeof window.Capacitor === "object");
+}
+function capGeoPlugin() {
+  try {
+    if (!isCapacitorApp()) return null;
+    if (window.Capacitor.Plugins && window.Capacitor.Plugins.Geolocation) return window.Capacitor.Plugins.Geolocation;
+    if (typeof window.Capacitor.registerPlugin === "function") {
+      try { return window.Capacitor.registerPlugin("Geolocation"); } catch (e) {}
+    }
+  } catch (e) {}
+  return null;
+}
+function geoAvailable() {
+  return !!capGeoPlugin() || ("geolocation" in navigator);
+}
+/* Minta kebenaran lokasi secara eksplisit. Dalam Capacitor, ini
+   mencetuskan dialog kebenaran runtime Android. Dalam browser, tiada
+   API kebenaran berasingan — kebenaran diminta oleh panggilan posisi
+   itu sendiri, jadi fungsi ini terus lulus. Resolve true = dibenarkan. */
+var geoPermInflight = null;
+function geoEnsurePermission() {
+  var plugin = capGeoPlugin();
+  if (!plugin) return Promise.resolve(true);
+  /* Elak dialog kebenaran berganda bila beberapa aliran GPS berjalan
+     serentak (watch live + locateOnce + Navigasi Live): kongsi satu
+     permintaan kebenaran yang sedang berjalan. */
+  if (geoPermInflight) return geoPermInflight;
+  geoPermInflight = geoEnsurePermissionInner().then(function (v) {
+    setTimeout(function () { geoPermInflight = null; }, 1500);
+    return v;
+  }, function () {
+    setTimeout(function () { geoPermInflight = null; }, 1500);
+    return false;
+  });
+  return geoPermInflight;
+}
+function geoEnsurePermissionInner() {
+  var plugin = capGeoPlugin();
+  if (!plugin) return Promise.resolve(true);
+  function statusGranted(st) {
+    if (!st) return false;
+    var v = st.location != null ? st.location : (st.coarseLocation != null ? st.coarseLocation : st.fineLocation);
+    return v === "granted";
+  }
+  function doRequest() {
+    if (typeof plugin.requestPermissions !== "function") return Promise.resolve(true);
+    var attempts = [
+      function () { return plugin.requestPermissions({ permissions: ["location", "coarseLocation"] }); },
+      function () { return plugin.requestPermissions({ permissions: ["location"] }); },
+      function () { return plugin.requestPermissions(); }
+    ];
+    var chain = Promise.reject(new Error("start"));
+    attempts.forEach(function (fn) {
+      chain = chain.catch(function () { return fn(); });
+    });
+    return chain.then(function (st) { return statusGranted(st); }).catch(function () { return false; });
+  }
+  if (typeof plugin.checkPermissions === "function") {
+    return plugin.checkPermissions().then(function (st) {
+      if (statusGranted(st)) return true;
+      return doRequest();
+    }).catch(function () { return doRequest(); });
+  }
+  return doRequest();
+}
+function normalizeGeoError(err) {
+  if (!err) return { code: 2, message: "" };
+  var msg = String(err.message || err.errorMessage || err || "");
+  var low = msg.toLowerCase();
+  if (err.code === 1 || low.indexOf("permission") !== -1 || low.indexOf("denied") !== -1 || low.indexOf("not authorized") !== -1 || low.indexOf("authoriz") !== -1) {
+    return { code: 1, message: msg };
+  }
+  if (err.code === 3 || low.indexOf("timeout") !== -1 || low.indexOf("timed out") !== -1) {
+    return { code: 3, message: msg };
+  }
+  if (err.code === 2 || low.indexOf("unavailable") !== -1 || low.indexOf("no signal") !== -1 || low.indexOf("location services") !== -1 || low.indexOf("disabled") !== -1) {
+    return { code: 2, message: msg };
+  }
+  return { code: err.code || 2, message: msg };
+}
+function gpsErrorMessage(err) {
+  var e = normalizeGeoError(err);
+  if (e.code === 1) {
+    return isCapacitorApp()
+      ? "Kebenaran lokasi ditolak — benarkan lokasi dalam Settings phone > Map Trip Malaysia > Location > Allow all the time / While using the app, kemudian tekan Cuba lagi."
+      : "Kebenaran lokasi ditolak — benarkan akses lokasi untuk laman ini dalam tetapan browser / Settings phone, kemudian tekan Cuba lagi.";
+  }
+  if (e.code === 3) {
+    return "GPS tiada isyarat / tamat masa — keluar ke tempat terbuka, pastikan GPS phone dihidupkan, kemudian tekan Cuba lagi.";
+  }
+  if (e.code === 2) {
+    return "GPS tiada isyarat — keluar ke tempat terbuka dan pastikan Location / GPS phone dihidupkan, kemudian tekan Cuba lagi.";
+  }
+  return "Lokasi tidak dapat dikesan" + (e.message ? " (" + e.message + ")" : "") + " — tekan Cuba lagi.";
+}
+function setGpsSearching() {
+  state.gpsStatus = "searching";
+  state.gpsBusy = true;
+  state.gpsError = false;
+  state.gpsMsg = "Mencari GPS…";
+}
+function setGpsFound(pos) {
+  var acc = pos && pos.coords && isFinite(pos.coords.accuracy) ? Math.round(pos.coords.accuracy) : null;
+  state.gpsStatus = "found";
+  state.gpsBusy = false;
+  state.gpsError = false;
+  state.gpsPermDenied = false;
+  if (acc !== null) state.gpsAccuracy = acc;
+  state.gpsMsg = acc !== null
+    ? "GPS dijumpai (ketepatan " + acc + " m)"
+    : "GPS dijumpai";
+}
+function setGpsError(err) {
+  var e = normalizeGeoError(err);
+  state.gpsStatus = "error";
+  state.gpsBusy = false;
+  state.gpsError = true;
+  state.gpsPermDenied = e.code === 1;
+  state.gpsMsg = gpsErrorMessage(e);
+}
+var capWatchMap = {};
+var capWatchSeq = 1;
+var capWatchCleared = {};
+function geoGetCurrentPosition(onOk, onErr, options) {
+  var plugin = capGeoPlugin();
+  var opts = options || { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 };
+  if (plugin && typeof plugin.getCurrentPosition === "function") {
+    geoEnsurePermission().then(function (granted) {
+      if (!granted) { onErr({ code: 1, message: "Permission denied" }); return; }
+      plugin.getCurrentPosition(opts).then(function (pos) {
+        if (pos && pos.coords) onOk(pos); else onErr({ code: 2, message: "No position" });
+      }).catch(function (err) { onErr(normalizeGeoError(err)); });
+    }).catch(function () {
+      plugin.getCurrentPosition(opts).then(function (pos) { onOk(pos); }).catch(function (err) { onErr(normalizeGeoError(err)); });
+    });
+    return;
+  }
+  if ("geolocation" in navigator) {
+    navigator.geolocation.getCurrentPosition(onOk, function (err) { onErr(normalizeGeoError(err)); }, opts);
+    return;
+  }
+  onErr({ code: 2, message: "Geolocation not available" });
+}
+function geoWatchPosition(onOk, onErr, options) {
+  var plugin = capGeoPlugin();
+  var opts = options || { enableHighAccuracy: true, timeout: 20000, maximumAge: 1000 };
+  if (plugin && typeof plugin.watchPosition === "function") {
+    var localId = "cap-" + (capWatchSeq++);
+    capWatchMap[localId] = null;
+    geoEnsurePermission().then(function (granted) {
+      if (capWatchCleared[localId]) return;
+      if (!granted) { onErr({ code: 1, message: "Permission denied" }); return; }
+      var p;
+      try {
+        p = plugin.watchPosition(opts, function (pos, err) {
+          if (capWatchCleared[localId]) return;
+          if (err) { onErr(normalizeGeoError(err)); return; }
+          if (pos && pos.coords) onOk(pos);
+        });
+      } catch (e) { onErr(normalizeGeoError(e)); return; }
+      Promise.resolve(p).then(function (realId) {
+        capWatchMap[localId] = realId;
+        if (capWatchCleared[localId] && realId != null) {
+          try { plugin.clearWatch({ id: realId }); } catch (e) {}
+        }
+      }).catch(function (err) { onErr(normalizeGeoError(err)); });
+    }).catch(function (err) { onErr(normalizeGeoError(err)); });
+    return localId;
+  }
+  if ("geolocation" in navigator) {
+    return navigator.geolocation.watchPosition(onOk, function (err) { onErr(normalizeGeoError(err)); }, opts);
+  }
+  onErr({ code: 2, message: "Geolocation not available" });
+  return null;
+}
+function geoClearWatch(id) {
+  if (id === null || id === undefined) return;
+  if (typeof id === "string" && id.indexOf("cap-") === 0) {
+    capWatchCleared[id] = true;
+    var plugin = capGeoPlugin();
+    var realId = capWatchMap[id];
+    if (plugin && realId != null && typeof plugin.clearWatch === "function") {
+      try { plugin.clearWatch({ id: realId }); } catch (e) {}
+    }
+    delete capWatchMap[id];
+    return;
+  }
+  if ("geolocation" in navigator) {
+    try { navigator.geolocation.clearWatch(id); } catch (e) {}
+  }
+}
+function gpsStatusHtml() {
+  var st = state.gpsStatus || "idle";
+  var cls = st === "searching" ? "searching" : st === "found" ? "found" : st === "error" ? "error" : "";
+  var title, desc;
+  if (st === "searching" || state.gpsBusy) {
+    title = "Mencari GPS…";
+    desc = "Pastikan anda di tempat terbuka dan GPS phone dihidupkan. Dalam APK, benarkan kebenaran lokasi bila dialog muncul.";
+  } else if (st === "found") {
+    title = state.gpsAccuracy !== null && state.gpsAccuracy !== undefined
+      ? "GPS dijumpai (ketepatan " + Math.round(state.gpsAccuracy) + " m)"
+      : "GPS dijumpai";
+    desc = "Titik biru pada peta ialah lokasi semasa anda. Peta akan ikut pergerakan anda selagi mod ikut aktif.";
+  } else if (st === "error") {
+    title = "GPS tidak dikesan";
+    desc = state.gpsMsg || "Lokasi tidak dapat dikesan. Tekan Cuba lagi.";
+  } else {
+    title = "GPS belum disemak";
+    desc = "Tekan Semak GPS untuk minta kebenaran lokasi dan kesan kedudukan anda sekarang.";
+  }
+  var btnLabel = st === "error" ? "Cuba lagi" : st === "searching" || state.gpsBusy ? "Sedang mencari GPS…" : st === "found" ? "Semak GPS" : "Semak GPS";
+  var btnAct = st === "error" ? "gps-retry" : "gps-check";
+  return '<div class="gps-status-card ' + cls + '" role="status" aria-live="polite">' +
+    '<div class="gps-status-row"><span class="gps-status-dot" aria-hidden="true"></span><p class="gps-status-title">' + esc(title) + "</p></div>" +
+    '<p class="gps-status-desc">' + esc(desc) + "</p>" +
+    '<button type="button" class="gps-check-btn' + (st === "error" ? " retry" : "") + '" data-act="' + btnAct + '"' + (state.gpsBusy ? " disabled" : "") + ">" +
+    ic(P.locate, 19) + " " + btnLabel + "</button></div>";
+}
 function renderGps() {
   var btn = document.getElementById("gps-btn");
   if (btn) {
     btn.disabled = state.gpsBusy;
     btn.classList.toggle("active", !!state.myLoc);
     btn.innerHTML = ic(P.locate, 24);
-    btn.setAttribute("aria-label", state.gpsBusy ? "Sedang mencari lokasi GPS" : "Lokasi saya (GPS)");
+    btn.setAttribute("aria-label", state.gpsBusy ? "Mencari GPS…" : "Semak GPS — lokasi saya");
   }
   var toast = document.getElementById("gps-toast");
   if (toast) {
     var msg = state.gpsMsg || state.viewHint;
+    /* Papar status GPS sebenar — termasuk ralat tontonan automatik.
+       Ralat / status GPS (state.gpsMsg) sentiasa ditunjuk; viewHint
+       hanya sandaran bila tiada status GPS. */
     if (msg) {
-      toast.textContent = msg;
+      var isErr = !!(state.gpsMsg && state.gpsError);
+      var showRetry = !!(state.gpsMsg && state.gpsError);
+      toast.innerHTML = '<div class="gps-toast-row"><span class="gps-toast-text">' + esc(msg) + "</span>" +
+        (showRetry ? '<button type="button" class="gps-retry-btn" data-act="gps-retry">Cuba lagi</button>' : "") + "</div>";
       toast.classList.remove("hidden");
-      toast.classList.toggle("err", !!(state.gpsMsg && state.gpsError));
+      toast.classList.toggle("err", isErr);
     } else {
       toast.classList.add("hidden");
-      toast.textContent = "";
+      toast.innerHTML = "";
     }
   }
 }
 function locateOnce(onOk) {
   if (state.gpsBusy) return;
-  if (!("geolocation" in navigator)) {
+  if (!geoAvailable()) {
+    state.gpsStatus = "error";
     state.gpsMsg = "GPS tidak tersedia pada peranti ini.";
     state.gpsError = true;
     renderGps();
+    try { renderSheet(); } catch (e) {}
     return;
   }
-  state.gpsBusy = true;
-  state.gpsMsg = "Sedang mencari lokasi anda…";
-  state.gpsError = false;
+  setGpsSearching();
   renderGps();
-  navigator.geolocation.getCurrentPosition(function (pos) {
-    state.gpsBusy = false;
-    var lat = pos.coords.latitude, lng = pos.coords.longitude;
-    if (!inMalaysia(lat, lng)) {
-      state.gpsMsg = "Lokasi anda di luar Semenanjung Malaysia — peta kekal dalam kawasan Semenanjung.";
-      state.gpsError = true;
+  try { renderSheet(); } catch (e) {}
+  /* Dalam Capacitor: minta kebenaran DULU secara eksplisit, kemudian
+     baru dapatkan posisi — inilah langkah yang tiada sebelum ini. */
+  geoEnsurePermission().then(function (granted) {
+    if (!granted) {
+      setGpsError({ code: 1, message: "Permission denied" });
       renderGps();
+      try { renderSheet(); } catch (e) {}
       return;
     }
-    state.myLoc = { lat: lat, lng: lng };
-    onOk(lat, lng);
-  }, function (err) {
-    state.gpsBusy = false;
-    state.gpsError = true;
-    state.gpsMsg = err && err.code === 1
-      ? "Kebenaran lokasi ditolak. Benarkan akses lokasi dalam tetapan browser untuk guna GPS."
-      : err && err.code === 3
-        ? "GPS lambat bertindak balas. Cuba lagi sebentar lagi."
-        : "Lokasi tidak dapat dikesan. Cuba lagi.";
-    renderGps();
-  }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 });
+    geoGetCurrentPosition(function (pos) {
+      state.gpsBusy = false;
+      var lat = pos.coords.latitude, lng = pos.coords.longitude;
+      if (!inMalaysia(lat, lng)) {
+        state.gpsStatus = "error";
+        state.gpsAccuracy = isFinite(pos.coords.accuracy) ? Math.round(pos.coords.accuracy) : state.gpsAccuracy;
+        state.gpsMsg = "GPS dijumpai tetapi lokasi anda di luar Semenanjung Malaysia — peta kekal dalam kawasan Semenanjung.";
+        state.gpsError = true;
+        renderGps();
+        try { renderSheet(); } catch (e) {}
+        return;
+      }
+      setGpsFound(pos);
+      state.myLoc = { lat: lat, lng: lng };
+      onOk(lat, lng, pos);
+    }, function (err) {
+      setGpsError(err);
+      renderGps();
+      try { renderSheet(); } catch (e) {}
+    }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
+  }).catch(function () {
+    /* Jika semakan kebenaran gagal, tetap cuba posisi — ralat sebenar
+       akan dipaparkan oleh callback ralat di bawah. */
+    geoGetCurrentPosition(function (pos) {
+      state.gpsBusy = false;
+      var lat = pos.coords.latitude, lng = pos.coords.longitude;
+      if (!inMalaysia(lat, lng)) {
+        state.gpsStatus = "error"; state.gpsError = true;
+        state.gpsMsg = "GPS dijumpai tetapi lokasi anda di luar Semenanjung Malaysia — peta kekal dalam kawasan Semenanjung.";
+        renderGps(); return;
+      }
+      setGpsFound(pos);
+      state.myLoc = { lat: lat, lng: lng };
+      onOk(lat, lng, pos);
+    }, function (err) {
+      setGpsError(err);
+      renderGps();
+      try { renderSheet(); } catch (e) {}
+    }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
+  });
 }
 function doLocate() {
   locateOnce(function (lat, lng) {
     state.follow = true;
     state.viewOverride = { lat: lat, lng: lng, zoom: 15 };
-    state.gpsMsg = "Lokasi anda dijumpai — peta ditumpukan ke titik biru dan akan ikut pergerakan anda.";
-    state.gpsError = false;
     setSheetCollapsed(true);
     renderAll();
   });
+}
+/* Semak GPS / Cuba lagi: minta kebenaran semula, mulakan semula
+   tontonan live, dan kesan posisi semasa. Digunakan oleh butang
+   "Semak GPS" yang ketara dan butang "Cuba lagi" pada ralat. */
+function retryGps() {
+  /* Hentikan watch lama supaya watch baharu boleh bermula bersih. */
+  if (liveWatchId !== null) { geoClearWatch(liveWatchId); liveWatchId = null; }
+  if (state.nav && state.nav.watchId !== null && state.nav.watchId !== undefined) {
+    geoClearWatch(state.nav.watchId);
+    state.nav.watchId = null;
+    state.nav.msg = "Mencari GPS…";
+  }
+  state.gpsPermDenied = false;
+  setGpsSearching();
+  renderGps();
+  try { renderSheet(); } catch (e) {}
+  startLiveTracking();
+  if (state.nav) {
+    state.nav.watchId = geoWatchPosition(navOnPosition, navOnError, { enableHighAccuracy: true, timeout: 15000, maximumAge: 1000 });
+    renderAll();
+    return;
+  }
+  doLocate();
 }
 
 /* ================= Ikut lokasi (mod biasa) =================
@@ -2878,22 +3205,49 @@ function doLocate() {
 var liveWatchId = null;
 function startLiveTracking() {
   if (liveWatchId !== null) return;
-  if (!("geolocation" in navigator)) return;
+  if (!geoAvailable()) {
+    setGpsError({ code: 2, message: "Geolocation not available" });
+    state.gpsMsg = "GPS tidak tersedia pada peranti ini.";
+    renderGps();
+    try { renderSheet(); } catch (e) {}
+    return;
+  }
+  /* Status jelas dari mula — jangan biar pengguna tertanya-tanya. */
+  if (state.gpsStatus !== "found") {
+    state.gpsStatus = "searching";
+    state.gpsMsg = "Mencari GPS…";
+    state.gpsError = false;
+    renderGps();
+  }
   try {
-    liveWatchId = navigator.geolocation.watchPosition(liveOnPosition, liveOnError,
+    /* Dalam Capacitor, geoWatchPosition meminta kebenaran lokasi
+       secara eksplisit (requestPermissions) sebelum watch bermula. */
+    liveWatchId = geoWatchPosition(liveOnPosition, liveOnError,
       { enableHighAccuracy: true, timeout: 20000, maximumAge: 1000 });
-  } catch (e) {}
+  } catch (e) { liveOnError(e); }
 }
 function liveOnError(err) {
-  /* Senyap secara sengaja: permulaan automatik tidak patut memaparkan
-     ralat sebelum pengguna berinteraksi. Aliran manual (butang GPS /
-     Kira Laluan dari lokasi saya) tetap memaparkan mesej ralat penuh. */
+  /* TIDAK lagi disenyapkan: ralat GPS automatik kini dipaparkan jelas
+     di UI dengan sebab sebenar dan butang Cuba lagi, supaya pengguna
+     tahu sama ada kebenaran ditolak atau isyarat tiada. */
+  setGpsError(err);
+  renderGps();
+  try { renderSheet(); } catch (e) {}
 }
 function liveOnPosition(pos) {
-  if (state.nav) return; /* Navigasi Live memandu peta dengan watch-nya sendiri */
+  /* Fix berjaya: kemas kini status GPS dengan ketepatan sebenar. */
+  var wasFound = state.gpsStatus === "found";
+  setGpsFound(pos);
+  if (!wasFound) { try { renderSheet(); } catch (e) {} }
+  if (state.nav) { renderGps(); return; } /* Navigasi Live memandu peta dengan watch-nya sendiri */
   var lat = pos.coords.latitude, lng = pos.coords.longitude;
   if (!isFinite(lat) || !isFinite(lng)) return;
-  if (!inMalaysia(lat, lng)) return; /* kekalkan fix Semenanjung terakhir */
+  if (!inMalaysia(lat, lng)) {
+    state.gpsStatus = "error"; state.gpsError = true;
+    state.gpsMsg = "GPS dijumpai tetapi lokasi anda di luar Semenanjung Malaysia — peta kekal dalam kawasan Semenanjung.";
+    renderGps();
+    return;
+  }
   var prev = state.liveLastFix;
   state.myLoc = { lat: lat, lng: lng };
   state.liveLastFix = { lat: lat, lng: lng };
@@ -2943,7 +3297,13 @@ function pauseFollow() {
 }
 function resumeFollow() {
   state.follow = true;
-  state.gpsMsg = null;
+  if (state.myLoc && state.gpsStatus === "found") {
+    state.gpsMsg = state.gpsAccuracy !== null && state.gpsAccuracy !== undefined
+      ? "GPS dijumpai (ketepatan " + Math.round(state.gpsAccuracy) + " m)"
+      : "GPS dijumpai";
+  } else {
+    state.gpsMsg = null;
+  }
   state.gpsError = false;
   state.liveLastMapPos = null;
   state.liveLastHeading = state.heading;
@@ -3050,7 +3410,8 @@ function distToRouteLine(lat, lng) {
 }
 function startNav() {
   if (!currentRoute() || state.nav) return;
-  if (!("geolocation" in navigator)) {
+  if (!geoAvailable()) {
+    state.gpsStatus = "error";
     state.gpsMsg = "GPS tidak tersedia pada peranti ini — Navigasi Live tidak dapat dimulakan.";
     state.gpsError = true;
     renderGps();
@@ -3058,13 +3419,18 @@ function startNav() {
   }
   state.guideIdx = null;
   state.splitDismissedFor = null;
+  state.gpsStatus = "searching";
+  state.gpsMsg = "Mencari GPS…";
+  state.gpsError = false;
   state.nav = {
     stepIdx: navFirstStepIdx(), watchId: null, offRouteStreak: 0,
-    rerouting: false, arrived: false, msg: "Menunggu isyarat GPS…",
+    rerouting: false, arrived: false, msg: "Mencari GPS…",
     heading: null, lastFix: null, lastMapPos: null,
     remainingM: null, remainingMin: null
   };
-  state.nav.watchId = navigator.geolocation.watchPosition(navOnPosition, navOnError,
+  /* Capacitor: geoWatchPosition minta kebenaran lokasi secara eksplisit
+     dahulu (requestPermissions), kemudian watchPosition high accuracy. */
+  state.nav.watchId = geoWatchPosition(navOnPosition, navOnError,
     { enableHighAccuracy: true, timeout: 15000, maximumAge: 1000 });
   /* Panel bermula sebagai bottom sheet kecil (peek) — peta kekal nampak
      di atas; pengguna boleh seret panel naik bila nak tengok langkah. */
@@ -3072,17 +3438,18 @@ function startNav() {
   renderAll();
 }
 function endNavWatch() {
-  if (state.nav && state.nav.watchId !== null && "geolocation" in navigator) {
-    try { navigator.geolocation.clearWatch(state.nav.watchId); } catch (e) {}
+  if (state.nav && state.nav.watchId !== null && state.nav.watchId !== undefined) {
+    geoClearWatch(state.nav.watchId);
   }
   state.nav = null;
 }
 function stopNav() { endNavWatch(); renderAll(); }
 function navOnError(err) {
-  if (!state.nav) return;
-  state.nav.msg = err && err.code === 1
-    ? "Kebenaran lokasi ditolak — Navigasi Live perlukan akses GPS. Benarkan lokasi dalam tetapan browser."
-    : "Isyarat GPS lemah — sedang mencuba lagi…";
+  var e = normalizeGeoError(err);
+  setGpsError(e);
+  if (!state.nav) { renderGps(); return; }
+  state.nav.msg = gpsErrorMessage(e);
+  renderGps();
   renderTop(); renderSheet();
 }
 function navOnPosition(pos) {
@@ -3090,6 +3457,7 @@ function navOnPosition(pos) {
   if (!nav) return;
   var lat = pos.coords.latitude, lng = pos.coords.longitude;
   if (!isFinite(lat) || !isFinite(lng)) return;
+  setGpsFound(pos);
   var prev = nav.lastFix;
   state.myLoc = { lat: lat, lng: lng };
   nav.lastFix = { lat: lat, lng: lng };
@@ -3223,6 +3591,7 @@ function navSheetHtml() {
     (nav.rerouting ? "Mengira semula laluan dari kedudukan anda…"
       : nav.arrived ? "Anda sampai ke destinasi. Tekan Tamat Navigasi untuk kembali ke perancang trip."
       : "GPS menjejak lokasi anda secara langsung. Peta mengikut kedudukan & arah pergerakan; langkah simpang mara automatik dan laluan dikira semula jika anda terkeluar dari laluan.") + "</p>" +
+    gpsStatusHtml() +
     '<div class="totals" style="margin-top:12px">' +
       '<div><p class="total-v">' + (nav.remainingM === null ? "—" : fmtDist(nav.remainingM)) + '</p><p class="total-l">Jarak tinggal</p></div>' +
       '<div><p class="total-v">' + (nav.remainingMin === null ? "—" : fmtDur(nav.remainingMin)) + '</p><p class="total-l">Masa tinggal</p></div>' +
@@ -3304,7 +3673,7 @@ function planHtml() {
   var label = activeEngineLabel();
   var h = '<p class="provider-status" role="status"><span class="dot' + (label === "Percuma (OpenStreetMap)" ? " green" : "") + '"></span>' + esc(providerStatusText()) + "</p>";
 
-  h += '<section class="card"><div class="trip-head"><h2>' + esc(t ? t.name : "Trip semasa") + "</h2>";
+  h += '<section class="card">' + gpsStatusHtml() + '<div class="trip-head" style="margin-top:14px"><h2>' + esc(t ? t.name : "Trip semasa") + "</h2>";
   if (list.length >= 2) {
     h += '<a class="nav-link" href="' + directionsUrl(list) + '" target="_blank" rel="noopener">' + ic(P.nav, 15) + " Navigasi</a>";
   }
@@ -3648,6 +4017,14 @@ document.addEventListener("click", function (e) {
     case "gps":
       doLocate();
       break;
+    case "gps-check":
+      /* Semak GPS: minta kebenaran lokasi semula (Capacitor
+         requestPermissions bila dalam APK) dan kesan posisi. */
+      retryGps();
+      break;
+    case "gps-retry":
+      retryGps();
+      break;
     case "follow":
       resumeFollow();
       break;
@@ -3797,10 +4174,35 @@ function renderAll() {
 }
 
 /* ================= Init ================= */
+function initGpsOnOpen() {
+  /* Sebaik app dibuka: tunjuk "Mencari GPS…" dan — dalam Capacitor —
+     minta kebenaran lokasi SECARA EKSPLISIT melalui plugin
+     Geolocation (requestPermissions) sebelum watch bermula. Inilah
+     langkah yang tiada sebelum ini dan menyebabkan GPS senyap gagal
+     dalam APK Android. Dalam browser, watchPosition sendiri yang
+     mencetuskan permintaan kebenaran browser. */
+  state.gpsStatus = "searching";
+  state.gpsMsg = "Mencari GPS…";
+  state.gpsError = false;
+  renderGps();
+  try { renderSheet(); } catch (e) {}
+  if (capGeoPlugin()) {
+    geoEnsurePermission().then(function (granted) {
+      if (!granted) {
+        setGpsError({ code: 1, message: "Permission denied" });
+        renderGps();
+        try { renderSheet(); } catch (e) {}
+      }
+      startLiveTracking();
+    }).catch(function () { startLiveTracking(); });
+  } else {
+    startLiveTracking();
+  }
+}
 renderAll();
 bindSheetHandle();
 bindMapPointerPause();
-startLiveTracking();
+initGpsOnOpen();
     </script>
   </body>
 </html>
